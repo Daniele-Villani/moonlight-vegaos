@@ -1,0 +1,77 @@
+import type {KeplerTurboModule} from '@amazon-devices/keplerscript-turbomodule-api';
+import {TurboModuleRegistry} from '@amazon-devices/keplerscript-turbomodule-api';
+
+export interface NativeHostInfo {
+  address: string;
+  port: number;
+  name: string;
+  uuid: string;
+  appVersion: string;
+  mac: string;
+  localAddress: string;
+  paired: boolean;
+  busy: boolean;
+  currentAppId: number;
+  codecModeSupport: number;
+}
+
+export interface NativeHostApp {
+  id: number;
+  title: string;
+  hdrSupported: boolean;
+  running: boolean;
+}
+
+/**
+ * Stream events: "stage" (message = step), "started", "stats" (values),
+ * "status" (message = "ok" | "poor"), "log", "ended" (message = reason,
+ * empty for a normal end).
+ */
+export type StreamListener = (
+  type: string,
+  message: string,
+  values: Record<string, number>,
+) => void;
+
+export interface MoonlightCore extends KeplerTurboModule {
+  discoverHosts(timeoutMs: number): Promise<string[]>;
+  getServerInfo(address: string, port: number): Promise<NativeHostInfo>;
+  makePin(): string;
+  pair(address: string, port: number, pin: string): Promise<void>;
+  unpair(address: string, port: number): Promise<void>;
+  getApps(address: string, port: number): Promise<NativeHostApp[]>;
+  /** A data: URI of the app's cover image, or '' if it has none. */
+  getBoxArt(address: string, port: number, appId: number): Promise<string>;
+  canDecodeVideo(
+    codec: 'h264' | 'hevc',
+    width: number,
+    height: number,
+    fps: number,
+  ): boolean;
+
+  setVideoSurface(handle: string): void;
+  setStreamListener(listener: StreamListener): void;
+  startStream(
+    address: string,
+    port: number,
+    appId: number,
+    width: number,
+    height: number,
+    fps: number,
+    bitrateKbps: number,
+    playAudioOnHost: boolean,
+  ): Promise<void>;
+  stopStream(quitApp: boolean): Promise<void>;
+  sendGamepad(
+    buttons: number,
+    leftTrigger: number,
+    rightTrigger: number,
+    leftX: number,
+    leftY: number,
+    rightX: number,
+    rightY: number,
+  ): void;
+  gamepadArrived(playStation: boolean): void;
+}
+
+export default TurboModuleRegistry.getEnforcing<MoonlightCore>('MoonlightCore');

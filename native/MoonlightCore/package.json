@@ -1,0 +1,27 @@
+{
+  "name": "moonlight-core",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist", "react-native.config.js"],
+  "scripts": {
+    "clean": "rm -rf dist build",
+    "build:js": "tsc -p tsconfig.json",
+    "build:native:debug": "vega build -b Debug",
+    "build:native:release": "vega build -b Release",
+    "build:debug": "npm run build:js && npm run build:native:debug",
+    "build:release": "npm run build:js && npm run build:native:release"
+  },
+  "dependencies": {
+    "@amazon-devices/keplerscript-turbomodule-api": "^1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3"
+  },
+  "kepler": {
+    "projectType": "turbomodule",
+    "targets": ["tv"]
+  }
+}
