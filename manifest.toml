@@ -14,6 +14,13 @@ target = "1.2"
 [[needs.module]]
 id = "/com.amazon.kepler.keplerscript_4@IKeplerScript_0"
 
+# KeplerVideoSurfaceView, the window the hardware decoder draws into.
+[[needs.module]]
+id = "/com.amazon.kepler.w3cmedia_2@IW3cmedia_3"
+
+[[needs.module]]
+id = "/com.amazon.kepler.keplermediadescriptor_1@IKeplermediadescriptor_1"
+
 [wants]
 [[wants.module]]
 id = "/com.amazon.kepler.net.net_manager@INetManager"

@@ -42,6 +42,8 @@ export interface MoonlightCore extends KeplerTurboModule {
   getApps(address: string, port: number): Promise<NativeHostApp[]>;
   /** A data: URI of the app's cover image, or '' if it has none. */
   getBoxArt(address: string, port: number, appId: number): Promise<string>;
+  /** Quits whatever app is running on the PC. */
+  quitApp(address: string, port: number): Promise<void>;
   canDecodeVideo(
     codec: 'h264' | 'hevc',
     width: number,

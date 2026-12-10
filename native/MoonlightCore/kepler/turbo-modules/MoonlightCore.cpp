@@ -121,6 +121,7 @@ void MoonlightCore::aggregateMethods(
   methods.addMethod("unpair", &MoonlightCore::unpair);
   methods.addMethod("getApps", &MoonlightCore::getApps);
   methods.addMethod("getBoxArt", &MoonlightCore::getBoxArt);
+  methods.addMethod("quitApp", &MoonlightCore::quitApp);
   methods.addMethod("canDecodeVideo", &MoonlightCore::canDecodeVideo);
   methods.addMethod("setVideoSurface", &MoonlightCore::setVideoSurface);
   methods.addMethod("setStreamListener", &MoonlightCore::setStreamListener);
@@ -190,6 +191,14 @@ tm::Promise MoonlightCore::getBoxArt(std::string address, double port, double ap
     const auto host = api.serverInfo();
     const auto png = api.boxArt(host, static_cast<int>(appId));
     promise.resolve(png.empty() ? std::string() : "data:image/png;base64," + base64(png));
+  });
+}
+
+tm::Promise MoonlightCore::quitApp(std::string address, double port) {
+  return inBackground([address = std::move(address), port](tm::Promise& promise) {
+    HostApi api(address, toPort(port));
+    api.quit(api.serverInfo());
+    promise.resolve();
   });
 }
 

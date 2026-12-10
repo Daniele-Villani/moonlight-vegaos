@@ -29,6 +29,7 @@ class MoonlightCore : public tm::KeplerTurboModule {
   tm::Promise unpair(std::string address, double port);
   tm::Promise getApps(std::string address, double port);
   tm::Promise getBoxArt(std::string address, double port, double appId);
+  tm::Promise quitApp(std::string address, double port);
   bool canDecodeVideo(std::string codec, double width, double height, double fps);
 
   void setVideoSurface(std::string handle);
