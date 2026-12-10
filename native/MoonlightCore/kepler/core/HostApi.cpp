@@ -174,11 +174,9 @@ void HostApi::quit(const HostInfo& host) {
 }
 
 void HostApi::unpair(const HostInfo& host) {
-  try {
-    httpGet(address_, httpPort_, "/unpair?" + clientQuery(), nullptr, 5000);
-  } catch (const std::exception&) {
-    // Forget it locally even if the host is unreachable.
-  }
+  // Only forgets the host here. Sunshine ignores GameStream's /unpair (every
+  // client sends the same unique id), so removing this device from the host
+  // is done in Sunshine's own device list.
   if (!host.uuid.empty()) forgetServerCertificate(host.uuid);
 }
 

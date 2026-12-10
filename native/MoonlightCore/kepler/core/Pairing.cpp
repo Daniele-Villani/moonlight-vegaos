@@ -138,9 +138,7 @@ void pairWithHost(HostApi& api, const HostInfo& host, const std::string& pin) {
     return xml;
   };
 
-  // Any failure past the first step leaves a half-made pairing on the host;
-  // remove it so the next attempt starts clean.
-  bool started = false;
+  bool saved = false;
   try {
     // 1. Send our certificate and a salt; the host waits for the PIN to be
     //    entered and answers with its certificate.
@@ -153,7 +151,6 @@ void pairWithHost(HostApi& api, const HostInfo& host, const std::string& pin) {
     auto xml = step("&phrase=getservercert&salt=" + toHex(salt) +
                         "&clientcert=" + toHex(identity.certificatePem()),
                     kPinEntryTimeoutMs);
-    started = true;
     const auto certHex = xml::textOr(xml, "plaincert", "");
     if (certHex.empty()) {
       throw std::runtime_error("the host is already pairing with another device; try again");
@@ -209,6 +206,7 @@ void pairWithHost(HostApi& api, const HostInfo& host, const std::string& pin) {
 
     // 5. Confirm over HTTPS that the host now trusts our certificate.
     saveServerCertificate(host.uuid, server.pem());
+    saved = true;
     TlsCredentials tls;
     tls.identity = &identity;
     tls.pinnedServerCertPem = server.pem();
@@ -218,17 +216,11 @@ void pairWithHost(HostApi& api, const HostInfo& host, const std::string& pin) {
                                  &tls, kStepTimeoutMs);
     const auto confirmXml = confirm.text();
     if (confirm.status != 200 || xml::textOr(confirmXml, "paired", "0") != "1") {
-      forgetServerCertificate(host.uuid);
       throw std::runtime_error("the host did not confirm the pairing");
     }
   } catch (...) {
-    if (started) {
-      try {
-        httpGet(api.address(), api.httpPort(), "/unpair?" + HostApi::clientQuery(), nullptr,
-                kStepTimeoutMs);
-      } catch (...) {
-      }
-    }
+    // A failed attempt must not leave its certificate pinned.
+    if (saved) forgetServerCertificate(host.uuid);
     throw;
   }
 }

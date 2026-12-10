@@ -66,7 +66,8 @@ class HostApi {
   // Quits the running app on the host.
   void quit(const HostInfo& host);
 
-  // Forgets the pairing on both sides.
+  // Forgets the pairing on this device (the host keeps its entry; remove it
+  // in Sunshine's device list).
   void unpair(const HostInfo& host);
 
   // "uniqueid=...&uuid=..." for requests; the uuid is fresh each call.
