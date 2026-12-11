@@ -1,6 +1,6 @@
 import {parseAddress, parseHosts, removeHost, upsertHost} from '../src/state/hosts';
 
-const pc = {address: '192.168.1.75', port: 47989, name: 'PC', uuid: 'abc'};
+const pc = {address: '192.168.1.50', port: 47989, name: 'PC', uuid: 'abc'};
 
 describe('saved hosts', () => {
   it('ignores malformed storage', () => {
