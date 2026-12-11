@@ -1,12 +1,22 @@
 /* eslint-disable no-bitwise -- controller buttons are bit flags */
-import {useRef} from 'react';
-import {type GamepadEvent, useGamepadEventHandler} from '@amazon-devices/react-native-kepler';
+import {useCallback, useRef} from 'react';
+import type {GamepadEvent} from '@amazon-devices/react-native-kepler';
 
-import {applyGamepadEvent, BUTTON, EMPTY_PAD, isPlayStation, type PadState} from '../input/gamepad';
+import {
+  applyGamepadEvent,
+  BUTTON,
+  EMPTY_PAD,
+  isPlayStation,
+  type PadState,
+} from '../input/gamepad';
 import {core} from '../state/core';
+import {useTakeGamepad} from './GamepadRouter';
 
 interface Options {
-  /** Called when Back (View/Share) + Start are held together. */
+  /**
+   * Called when LB + RB + Menu (L1 + R1 + Options) are held together. View
+   * and Share aren't used: on Fire TV, Share opens Alexa.
+   */
   onExitCombo: () => void;
 }
 
@@ -20,7 +30,10 @@ export const useGamepadForwarding = ({onExitCombo}: Options) => {
   const announced = useRef(false);
   const lastBPress = useRef(0);
 
-  useGamepadEventHandler((event: GamepadEvent) => {
+  const onExitComboRef = useRef(onExitCombo);
+  onExitComboRef.current = onExitCombo;
+  // Subscribed once, so it must not change: everything it reads is in refs.
+  const handle = useCallback((event: GamepadEvent) => {
     if (!announced.current) {
       announced.current = true;
       core.gamepadArrived(isPlayStation(event));
@@ -40,9 +53,11 @@ export const useGamepadForwarding = ({onExitCombo}: Options) => {
       next.rightX,
       next.rightY,
     );
-    const combo = BUTTON.BACK | BUTTON.START;
-    if ((next.buttons & combo) === combo) onExitCombo();
-  });
+    const combo = BUTTON.LB | BUTTON.RB | BUTTON.START;
+    if ((next.buttons & combo) === combo) onExitComboRef.current();
+  }, []);
+
+  useTakeGamepad(handle);
 
   return lastBPress;
 };

@@ -1,6 +1,8 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {BackHandler, StatusBar, StyleSheet, Text, View} from 'react-native';
 
+import {useScriptedFocusMoves} from './components/focusLinks';
+import {GamepadRouter} from './hooks/GamepadRouter';
 import {AppsScreen} from './screens/AppsScreen';
 import {HostsScreen} from './screens/HostsScreen';
 import {SettingsScreen} from './screens/SettingsScreen';
@@ -8,7 +10,7 @@ import {StreamScreen} from './screens/StreamScreen';
 import {AppStateProvider, useAppState} from './state/AppState';
 import type {HostApp} from './state/core';
 import type {SavedHost} from './state/hosts';
-import {colors, radius, space, type} from './theme';
+import {colors, radius, space, type, s} from './theme';
 
 type Route =
   | {name: 'hosts'}
@@ -17,6 +19,7 @@ type Route =
   | {name: 'stream'; host: SavedHost; app: HostApp};
 
 const Navigator = () => {
+  useScriptedFocusMoves();
   const {loaded} = useAppState();
   const [route, setRoute] = useState<Route>({name: 'hosts'});
   const [banner, setBanner] = useState<string | null>(null);
@@ -26,11 +29,14 @@ const Navigator = () => {
   // Back on list screens; the stream screen and dialogs handle their own.
   useEffect(() => {
     if (route.name === 'stream') return;
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (route.name === 'hosts') return false; // Leave the app.
-      goHome();
-      return true;
-    });
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (route.name === 'hosts') return false; // Leave the app.
+        goHome();
+        return true;
+      },
+    );
     return () => subscription.remove();
   }, [route.name, goHome]);
 
@@ -47,7 +53,7 @@ const Navigator = () => {
     case 'hosts':
       screen = (
         <HostsScreen
-          onOpenHost={host => setRoute({name: 'apps', host})}
+          onOpenHost={(host) => setRoute({name: 'apps', host})}
           onOpenSettings={() => setRoute({name: 'settings'})}
         />
       );
@@ -62,7 +68,7 @@ const Navigator = () => {
           key={Date.now()}
           host={route.host}
           onBack={goHome}
-          onLaunch={app => {
+          onLaunch={(app) => {
             setBanner(null);
             setRoute({name: 'stream', host: route.host, app});
           }}
@@ -74,7 +80,7 @@ const Navigator = () => {
         <StreamScreen
           host={route.host}
           app={route.app}
-          onExit={message => {
+          onExit={(message) => {
             if (message) setBanner(message);
             setRoute({name: 'apps', host: route.host});
           }}
@@ -98,8 +104,10 @@ const Navigator = () => {
 
 export const App = () => (
   <AppStateProvider>
-    <StatusBar hidden />
-    <Navigator />
+    <GamepadRouter>
+      <StatusBar hidden />
+      <Navigator />
+    </GamepadRouter>
   </AppStateProvider>
 );
 
@@ -112,7 +120,7 @@ const styles = StyleSheet.create({
     bottom: space.l,
     padding: space.m,
     borderRadius: radius.m,
-    borderWidth: 2,
+    borderWidth: s(2),
     borderColor: colors.danger,
     backgroundColor: colors.surface,
   },

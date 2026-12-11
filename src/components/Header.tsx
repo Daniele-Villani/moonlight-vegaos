@@ -1,7 +1,7 @@
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 
-import {colors, space, type} from '../theme';
+import {colors, space, type, s} from '../theme';
 
 interface Props {
   title: string;
@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: space.l,
-    minHeight: 96,
+    minHeight: s(96),
   },
   titles: {flex: 1},
   subtitle: {...type.caption, marginTop: space.xs, color: colors.textMuted},

@@ -1,5 +1,6 @@
 #include "turbo-modules/MoonlightCore.h"
 
+#include "core/CrashReporter.h"
 #include "core/DecoderCapabilities.h"
 #include "core/Discovery.h"
 #include "core/HostApi.h"
@@ -70,6 +71,7 @@ tm::Promise inBackground(Work work) {
       try {
         work(*promise);
       } catch (const std::exception& error) {
+        systemLog(std::string("request failed: ") + error.what());
         promise->reject(tm::Error(error.what()));
       } catch (...) {
         promise->reject(tm::Error("unexpected failure"));
@@ -89,6 +91,9 @@ struct MoonlightCore::Shared {
   std::shared_ptr<StreamSession> session;
 
   void emit(const StreamEvent& event) {
+    // Everything except the per-second stats also goes to the system log,
+    // for diagnosing problems on the TV.
+    if (event.type != "stats") systemLog(event.type + ": " + event.message);
     std::lock_guard<std::mutex> lock(listenerMutex);
     if (!listener) return;
     tm::JSObject values;
@@ -106,7 +111,9 @@ struct MoonlightCore::Shared {
 };
 
 MoonlightCore::MoonlightCore()
-    : tm::KeplerTurboModule("MoonlightCore"), shared_(std::make_shared<Shared>()) {}
+    : tm::KeplerTurboModule("MoonlightCore"), shared_(std::make_shared<Shared>()) {
+  installCrashReporter();
+}
 
 MoonlightCore::~MoonlightCore() {
   if (auto session = shared_->current()) session->stop(false);

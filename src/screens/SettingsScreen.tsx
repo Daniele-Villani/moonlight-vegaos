@@ -1,8 +1,20 @@
 import React, {useMemo} from 'react';
-import {Dimensions, PixelRatio, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {
+  Dimensions,
+  PixelRatio,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import {Button} from '../components/Button';
 import {Focusable} from '../components/Focusable';
+import {
+  type FocusLinks,
+  gridLinks,
+  useFocusTarget,
+} from '../components/focusLinks';
 import {Header} from '../components/Header';
 import {Screen} from '../components/Screen';
 import {core} from '../state/core';
@@ -13,7 +25,7 @@ import {
   type FrameRate,
   type Resolution,
 } from '../state/settings';
-import {colors, radius, space, type} from '../theme';
+import {colors, radius, space, type, s} from '../theme';
 
 interface Props {
   onBack: () => void;
@@ -21,6 +33,13 @@ interface Props {
 
 export const SettingsScreen = ({onBack}: Props) => {
   const {settings, updateSettings} = useAppState();
+  const [backRef, backTarget] = useFocusTarget();
+  const [firstRef, , focusFirst] = useFocusTarget();
+  // Within a row, Left and Right stop at its ends; Up from the first row
+  // goes to Back.
+  const inRow = (index: number, count: number, up?: number) =>
+    gridLinks(index, count, count, up);
+  const bitrateCount = BITRATE_CHOICES_MBPS.length + 1;
 
   // Asked of this device's decoder, so each Fire TV offers what it can play.
   const can4k = useMemo(
@@ -38,9 +57,11 @@ export const SettingsScreen = ({onBack}: Props) => {
 
   let resolutionNote: string | undefined;
   if (!can4k[30] && !can4k[60]) {
-    resolutionNote = "4K isn't available: this device's video decoder can't play a 4K stream.";
+    resolutionNote =
+      "4K isn't available: this device's video decoder can't play a 4K stream.";
   } else if (!fourKAvailable) {
-    resolutionNote = '4K is available at 30 fps on this device. Choose 30 fps to use it.';
+    resolutionNote =
+      '4K is available at 30 fps on this device. Choose 30 fps to use it.';
   } else if (settings.resolution === '4k') {
     resolutionNote =
       '4K is experimental: it needs a fast network and a PC that can encode 4K.' +
@@ -51,7 +72,17 @@ export const SettingsScreen = ({onBack}: Props) => {
 
   return (
     <Screen>
-      <Header title="Settings" actions={<Button label="Back" onPress={onBack} />} />
+      <Header
+        title="Settings"
+        actions={
+          <Button
+            label="Back"
+            onPress={onBack}
+            targetRef={backRef}
+            links={{down: focusFirst, stop: ['left', 'right']}}
+          />
+        }
+      />
       <ScrollView contentContainerStyle={styles.content}>
         <Section title="Video">
           <Row label="Resolution" note={resolutionNote}>
@@ -62,14 +93,17 @@ export const SettingsScreen = ({onBack}: Props) => {
                 selected={settings.resolution === value}
                 disabled={value === '4k' && !fourKAvailable}
                 preferredFocus={index === 0}
+                targetRef={index === 0 ? firstRef : undefined}
+                links={inRow(index, 3, backTarget)}
                 onPress={() => updateSettings({resolution: value})}
               />
             ))}
           </Row>
           <Row label="Frame rate">
-            {([30, 60] as FrameRate[]).map(value => (
+            {([30, 60] as FrameRate[]).map((value, index) => (
               <Choice
                 key={value}
+                links={inRow(index, 2)}
                 label={`${value} fps`}
                 selected={settings.fps === value}
                 onPress={() =>
@@ -88,13 +122,15 @@ export const SettingsScreen = ({onBack}: Props) => {
             label="Bitrate"
             note="Higher looks sharper but needs a stronger network. Lower it if the picture stutters.">
             <Choice
+              links={inRow(0, bitrateCount)}
               label={`Auto (${automatic} Mbps)`}
               selected={settings.bitrateMbps === null}
               onPress={() => updateSettings({bitrateMbps: null})}
             />
-            {BITRATE_CHOICES_MBPS.map(value => (
+            {BITRATE_CHOICES_MBPS.map((value, index) => (
               <Choice
                 key={value}
+                links={inRow(index + 1, bitrateCount)}
                 label={`${value}`}
                 selected={settings.bitrateMbps === value}
                 onPress={() => updateSettings({bitrateMbps: value})}
@@ -108,28 +144,29 @@ export const SettingsScreen = ({onBack}: Props) => {
             label="Show stream statistics"
             note="Frame rate, network delay, decoding time and audio delay, in a corner of the screen."
             value={settings.showStats}
-            onChange={showStats => updateSettings({showStats})}
+            onChange={(showStats) => updateSettings({showStats})}
           />
           <Toggle
             label="Quit the game on the PC when the stream ends"
             value={settings.quitAppOnExit}
-            onChange={quitAppOnExit => updateSettings({quitAppOnExit})}
+            onChange={(quitAppOnExit) => updateSettings({quitAppOnExit})}
           />
           <Toggle
             label="Also play sound on the PC"
             value={settings.playAudioOnPc}
-            onChange={playAudioOnPc => updateSettings({playAudioOnPc})}
+            onChange={(playAudioOnPc) => updateSettings({playAudioOnPc})}
           />
         </Section>
 
         <Section title="About">
           <Text style={styles.about}>Moonlight VegaOS 0.1.0</Text>
           <Text style={styles.aboutMuted}>
-            Free software under the GNU GPL version 3. Built on moonlight-common-c and Mbed TLS.
+            Free software under the GNU GPL version 3. Built on
+            moonlight-common-c and Mbed TLS.
           </Text>
           <Text style={styles.aboutMuted}>
-            To end a stream: press Back on the remote, or hold View + Menu (Share + Options) on a
-            controller.
+            To end a stream: press Back on the remote, or hold LB + RB + Menu
+            (L1 + R1 + Options) on a controller.
           </Text>
         </Section>
       </ScrollView>
@@ -137,7 +174,13 @@ export const SettingsScreen = ({onBack}: Props) => {
   );
 };
 
-const Section = ({title, children}: {title: string; children: React.ReactNode}) => (
+const Section = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) => (
   <View style={styles.section}>
     <Text style={styles.sectionTitle}>{title}</Text>
     {children}
@@ -167,22 +210,32 @@ const Choice = ({
   selected,
   disabled,
   preferredFocus,
+  links,
+  targetRef,
   onPress,
 }: {
   label: string;
   selected: boolean;
   disabled?: boolean;
   preferredFocus?: boolean;
+  links?: FocusLinks;
+  targetRef?: (node: View | null) => void;
   onPress: () => void;
 }) => (
   <Focusable
     onPress={onPress}
     disabled={disabled}
     preferredFocus={preferredFocus}
+    links={links}
+    targetRef={targetRef}
     accessibilityLabel={selected ? `${label}, selected` : label}
     style={[styles.choice, selected && styles.choiceSelected]}
-    focusedStyle={selected ? styles.choiceSelectedFocused : styles.choiceFocused}>
-    <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{label}</Text>
+    focusedStyle={
+      selected ? styles.choiceSelectedFocused : styles.choiceFocused
+    }>
+    <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
+      {label}
+    </Text>
   </Focusable>
 );
 
@@ -197,39 +250,42 @@ const Toggle = ({
   value: boolean;
   onChange: (value: boolean) => void;
 }) => (
-  <Focusable
-    onPress={() => onChange(!value)}
-    accessibilityLabel={`${label}, ${value ? 'on' : 'off'}`}
-    style={styles.toggle}
-    focusedStyle={styles.toggleFocused}>
-    <View style={styles.toggleText}>
-      <Text style={type.body}>{label}</Text>
-      {note ? <Text style={styles.note}>{note}</Text> : null}
-    </View>
-    <View style={[styles.switch, value && styles.switchOn]}>
-      <View style={[styles.knob, value && styles.knobOn]} />
-    </View>
-  </Focusable>
+  <View>
+    <Focusable
+      onPress={() => onChange(!value)}
+      links={{stop: ['left', 'right']}}
+      accessibilityLabel={`${label}, ${value ? 'on' : 'off'}`}
+      style={styles.toggle}
+      focusedStyle={styles.toggleFocused}>
+      <View style={styles.toggleText}>
+        <Text style={type.body}>{label}</Text>
+        {note ? <Text style={styles.note}>{note}</Text> : null}
+      </View>
+      <View style={[styles.switch, value && styles.switchOn]}>
+        <View style={[styles.knob, value && styles.knobOn]} />
+      </View>
+    </Focusable>
+  </View>
 );
 
 const styles = StyleSheet.create({
-  content: {paddingBottom: space.xl, maxWidth: 1500},
+  content: {paddingBottom: space.xl, maxWidth: s(1500)},
   section: {marginBottom: space.xl},
   sectionTitle: {
     ...type.caption,
     textTransform: 'uppercase',
-    letterSpacing: 2,
+    letterSpacing: s(2),
     color: colors.accent,
     marginBottom: space.m,
   },
   row: {flexDirection: 'row', marginBottom: space.l},
-  rowLabel: {...type.body, width: 260, paddingTop: 18},
+  rowLabel: {...type.body, width: s(260), paddingTop: s(18)},
   rowBody: {flex: 1},
   choices: {flexDirection: 'row', flexWrap: 'wrap', gap: space.s},
   choice: {
-    height: 64,
-    minWidth: 120,
-    paddingHorizontal: space.m,
+    height: s(64),
+    minWidth: s(100),
+    paddingHorizontal: space.s,
     borderRadius: radius.m,
     backgroundColor: colors.surfaceRaised,
     alignItems: 'center',
@@ -238,13 +294,13 @@ const styles = StyleSheet.create({
   choiceFocused: {backgroundColor: colors.surfaceFocused},
   choiceSelected: {backgroundColor: colors.accentStrong},
   choiceSelectedFocused: {backgroundColor: colors.accent},
-  choiceText: {fontSize: 22, fontWeight: '700', color: colors.textMuted},
+  choiceText: {fontSize: s(22), fontWeight: '700', color: colors.textMuted},
   choiceTextSelected: {color: colors.text},
   note: {...type.caption, marginTop: space.s},
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 88,
+    minHeight: s(88),
     paddingHorizontal: space.m,
     paddingVertical: space.s,
     marginBottom: space.s,
@@ -254,15 +310,20 @@ const styles = StyleSheet.create({
   toggleFocused: {backgroundColor: colors.surfaceFocused},
   toggleText: {flex: 1, paddingRight: space.l},
   switch: {
-    width: 76,
-    height: 42,
-    borderRadius: 21,
-    padding: 5,
+    width: s(76),
+    height: s(42),
+    borderRadius: s(21),
+    padding: s(5),
     backgroundColor: colors.surfaceRaised,
   },
   switchOn: {backgroundColor: colors.accentStrong},
-  knob: {width: 32, height: 32, borderRadius: 16, backgroundColor: colors.textMuted},
-  knobOn: {marginLeft: 34, backgroundColor: colors.text},
+  knob: {
+    width: s(32),
+    height: s(32),
+    borderRadius: s(16),
+    backgroundColor: colors.textMuted,
+  },
+  knobOn: {marginLeft: s(34), backgroundColor: colors.text},
   about: {...type.body},
   aboutMuted: {...type.caption, marginTop: space.s},
 });

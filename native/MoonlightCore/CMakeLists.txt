@@ -26,6 +26,39 @@ set(BUILD_SHARED_LIBS OFF)
 add_subdirectory(${THIRD_PARTY}/moonlight-common-c ${CMAKE_BINARY_DIR}/moonlight-common-c EXCLUDE_FROM_ALL)
 target_compile_options(moonlight-common-c PRIVATE -Wno-error)
 
+# Always build it as its releases are: its debug mode aborts the whole app on
+# conditions it otherwise recovers from (a lost or damaged packet).
+get_target_property(MLC_DEFINITIONS moonlight-common-c COMPILE_DEFINITIONS)
+list(REMOVE_ITEM MLC_DEFINITIONS LC_DEBUG)
+list(APPEND MLC_DEFINITIONS NDEBUG)
+set_target_properties(moonlight-common-c PROPERTIES COMPILE_DEFINITIONS "${MLC_DEFINITIONS}")
+
+# Mbed TLS 3.6 no longer gives a new cipher a default padding, and
+# moonlight-common-c's Mbed TLS path never sets one, so AES-CBC (the audio
+# stream's encryption) fails on every packet. Build a copy of
+# PlatformCrypto.c that selects PKCS#7 padding right after the cipher is set
+# up; the submodule itself stays untouched.
+set(MLC_CRYPTO_SOURCE ${THIRD_PARTY}/moonlight-common-c/src/PlatformCrypto.c)
+set(MLC_CRYPTO_PATCHED ${CMAKE_BINARY_DIR}/patched/PlatformCrypto.c)
+file(READ ${MLC_CRYPTO_SOURCE} MLC_CRYPTO)
+set(MLC_SETUP_CALL "if (mbedtls_cipher_setup(&ctx->ctx, mbedtls_cipher_info_from_values(MBEDTLS_CIPHER_ID_AES, keyLength * 8, cipherMode)) != 0) {
+            return false;
+        }")
+string(FIND "${MLC_CRYPTO}" "${MLC_SETUP_CALL}" MLC_SETUP_AT)
+if(MLC_SETUP_AT EQUAL -1)
+  message(FATAL_ERROR "PlatformCrypto.c changed upstream: review the audio padding fix")
+endif()
+string(REPLACE "${MLC_SETUP_CALL}" "${MLC_SETUP_CALL}
+        if (cipherMode == MBEDTLS_MODE_CBC &&
+            mbedtls_cipher_set_padding_mode(&ctx->ctx, MBEDTLS_PADDING_PKCS7) != 0) {
+            return false;
+        }" MLC_CRYPTO "${MLC_CRYPTO}")
+file(WRITE ${MLC_CRYPTO_PATCHED} "${MLC_CRYPTO}")
+get_target_property(MLC_SOURCES moonlight-common-c SOURCES)
+list(TRANSFORM MLC_SOURCES REPLACE ".*/PlatformCrypto\\.c$" "${MLC_CRYPTO_PATCHED}")
+set_target_properties(moonlight-common-c PROPERTIES SOURCES "${MLC_SOURCES}")
+target_include_directories(moonlight-common-c PRIVATE ${THIRD_PARTY}/moonlight-common-c/src)
+
 find_package(Apmf REQUIRED)
 find_package(Kepler REQUIRED)
 find_package(turbomoduleAPI CONFIG REQUIRED)
@@ -46,6 +79,7 @@ kepler_add_idl_import_library(VegaMediaIdl
 set(SOURCES
   kepler/AutoLinkInit.cpp
   kepler/turbo-modules/MoonlightCore.cpp
+  kepler/core/CrashReporter.cpp
   kepler/core/Http.cpp
   kepler/core/Identity.cpp
   kepler/core/Pairing.cpp

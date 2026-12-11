@@ -1,8 +1,9 @@
 import React from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 
-import {colors, radius, space} from '../theme';
+import {colors, radius, space, s} from '../theme';
 import {Focusable} from './Focusable';
+import type {FocusLinks} from './focusLinks';
 
 interface Props {
   label: string;
@@ -12,6 +13,8 @@ interface Props {
   busy?: boolean;
   preferredFocus?: boolean;
   testID?: string;
+  links?: FocusLinks;
+  targetRef?: (node: View | null) => void;
 }
 
 export const Button = ({
@@ -22,6 +25,8 @@ export const Button = ({
   busy = false,
   preferredFocus,
   testID,
+  links,
+  targetRef,
 }: Props) => (
   <Focusable
     onPress={onPress}
@@ -29,9 +34,11 @@ export const Button = ({
     preferredFocus={preferredFocus}
     accessibilityLabel={label}
     testID={testID}
+    links={links}
+    targetRef={targetRef}
     style={[styles.button, styles[variant]]}
     focusedStyle={focusedStyles[variant]}>
-    {focused => (
+    {(focused) => (
       <View style={styles.content}>
         {/* Always laid out, so the label never moves when busy toggles. */}
         <ActivityIndicator
@@ -39,7 +46,11 @@ export const Button = ({
           color={colors.text}
           style={[styles.spinner, !busy && styles.hidden]}
         />
-        <Text style={[styles.label, focused && variant === 'secondary' && styles.labelFocused]}>
+        <Text
+          style={[
+            styles.label,
+            focused && variant === 'secondary' && styles.labelFocused,
+          ]}>
           {label}
         </Text>
         <View style={styles.spinner} />
@@ -50,8 +61,8 @@ export const Button = ({
 
 const styles = StyleSheet.create({
   button: {
-    height: 68,
-    minWidth: 220,
+    height: s(68),
+    minWidth: s(220),
     paddingHorizontal: space.m,
     borderRadius: radius.m,
     justifyContent: 'center',
@@ -64,9 +75,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  spinner: {width: 28, marginHorizontal: space.xs},
+  spinner: {width: s(28), marginHorizontal: space.xs},
   hidden: {opacity: 0},
-  label: {fontSize: 23, fontWeight: '700', color: colors.text},
+  label: {fontSize: s(23), fontWeight: '700', color: colors.text},
   labelFocused: {color: colors.text},
 });
 

@@ -121,7 +121,10 @@ const trigger = (value: number | undefined): number =>
  * The pad state after an event, or null if the event changes nothing
  * Moonlight cares about.
  */
-export const applyGamepadEvent = (state: PadState, event: GamepadEvent): PadState | null => {
+export const applyGamepadEvent = (
+  state: PadState,
+  event: GamepadEvent,
+): PadState | null => {
   const name = event.eventType.toLowerCase();
 
   if (name === 'axis' && event.axis) {
@@ -171,5 +174,8 @@ export const applyGamepadEvent = (state: PadState, event: GamepadEvent): PadStat
 
   const flag = buttonFor(event);
   if (flag === undefined) return null;
-  return {...state, buttons: pressed ? state.buttons | flag : state.buttons & ~flag};
+  return {
+    ...state,
+    buttons: pressed ? state.buttons | flag : state.buttons & ~flag,
+  };
 };

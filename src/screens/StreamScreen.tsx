@@ -1,5 +1,11 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, BackHandler, StyleSheet, Text, View} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  ActivityIndicator,
+  BackHandler,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {KeplerVideoSurfaceView} from '@amazon-devices/react-native-w3cmedia';
 
 import {useGamepadForwarding} from '../hooks/useGamepadForwarding';
@@ -7,7 +13,7 @@ import {core, errorText, type HostApp} from '../state/core';
 import {useAppState} from '../state/AppState';
 import type {SavedHost} from '../state/hosts';
 import {streamMode} from '../state/settings';
-import {colors, radius, space, type} from '../theme';
+import {colors, radius, space, type, s} from '../theme';
 
 interface Props {
   host: SavedHost;
@@ -28,6 +34,7 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
   const [stats, setStats] = useState<Stats | null>(null);
   const [poorConnection, setPoorConnection] = useState(false);
   const leaving = useRef(false);
+  const showStats = useRef(settings.showStats);
   const startedStream = useRef(false);
 
   const leave = useCallback(
@@ -54,7 +61,7 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
           setStarted(true);
           break;
         case 'stats':
-          setStats(values);
+          if (showStats.current) setStats(values);
           break;
         case 'status':
           setPoorConnection(message === 'poor');
@@ -70,11 +77,14 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
   }, [leave]);
 
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (Date.now() - lastBPress.current < B_BACK_WINDOW_MS) return true;
-      leave();
-      return true;
-    });
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (Date.now() - lastBPress.current < B_BACK_WINDOW_MS) return true;
+        leave();
+        return true;
+      },
+    );
     return () => subscription.remove();
   }, [leave, lastBPress]);
 
@@ -83,7 +93,9 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
       core.setVideoSurface(handle);
       if (startedStream.current) return;
       startedStream.current = true;
-      const mode = streamMode(settings, (w, h, fps) => core.canDecodeVideo('h264', w, h, fps));
+      const mode = streamMode(settings, (w, h, fps) =>
+        core.canDecodeVideo('h264', w, h, fps),
+      );
       core
         .startStream(
           host.address,
@@ -95,18 +107,28 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
           mode.bitrateKbps,
           settings.playAudioOnPc,
         )
-        .catch(e => leave(errorText(e), false));
+        .catch((e) => leave(errorText(e), false));
     },
     [app.id, host.address, host.port, leave, settings],
   );
 
-  return (
-    <View style={styles.root}>
+  // Created once: re-rendering the surface view on every stats update is
+  // wasted work during a stream.
+  const surface = useMemo(
+    () => (
       <KeplerVideoSurfaceView
         style={StyleSheet.absoluteFill}
         onSurfaceViewCreated={begin}
         onSurfaceViewDestroyed={() => core.setVideoSurface('')}
       />
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  return (
+    <View style={styles.root}>
+      {surface}
       {!started ? (
         <View style={styles.connecting}>
           <ActivityIndicator size="large" color={colors.accent} />
@@ -115,7 +137,9 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
           <Text style={styles.hint}>Press Back to cancel</Text>
         </View>
       ) : null}
-      {started && settings.showStats && stats ? <StatsOverlay stats={stats} /> : null}
+      {started && settings.showStats && stats ? (
+        <StatsOverlay stats={stats} />
+      ) : null}
       {started && poorConnection ? (
         <View style={styles.poor}>
           <Text style={styles.poorText}>Poor connection</Text>
@@ -136,7 +160,12 @@ const StatsOverlay = ({stats}: {stats: Stats}) => {
     value === undefined || value < 0 ? '–' : `${Math.round(value)} ms`;
   return (
     <View style={styles.stats}>
-      {line('Video', `${stats.width}×${stats.height} · ${(stats.bitrateKbps / 1000).toFixed(0)} Mbps`)}
+      {line(
+        'Video',
+        `${stats.width}×${stats.height} · ${(stats.bitrateKbps / 1000).toFixed(
+          0,
+        )} Mbps`,
+      )}
       {line('Frame rate', `${(stats.receivedFps ?? 0).toFixed(0)} fps`)}
       {line('Network', ms(stats.networkMs))}
       {line('Decoding', ms(stats.decodeMs))}
@@ -164,11 +193,20 @@ const styles = StyleSheet.create({
     padding: space.m,
     borderRadius: radius.m,
     backgroundColor: colors.overlay,
-    minWidth: 420,
+    minWidth: s(420),
   },
-  statRow: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3},
-  statLabel: {fontSize: 20, color: colors.textMuted, fontWeight: '600'},
-  statValue: {fontSize: 20, color: colors.text, fontWeight: '700', marginLeft: space.l},
+  statRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: s(3),
+  },
+  statLabel: {fontSize: s(20), color: colors.textMuted, fontWeight: '600'},
+  statValue: {
+    fontSize: s(20),
+    color: colors.text,
+    fontWeight: '700',
+    marginLeft: space.l,
+  },
   poor: {
     position: 'absolute',
     top: space.l,
@@ -178,5 +216,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.s,
     backgroundColor: 'rgba(120, 40, 20, 0.85)',
   },
-  poorText: {fontSize: 20, fontWeight: '700', color: colors.warning},
+  poorText: {fontSize: s(20), fontWeight: '700', color: colors.warning},
 });

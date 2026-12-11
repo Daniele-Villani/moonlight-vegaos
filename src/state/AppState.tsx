@@ -1,4 +1,11 @@
-import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {AsyncStorage} from '@amazon-devices/react-native-kepler';
 
 import {parseHosts, removeHost, upsertHost, type SavedHost} from './hosts';
@@ -28,7 +35,10 @@ export const AppStateProvider = ({children}: {children: React.ReactNode}) => {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
 
   useEffect(() => {
-    Promise.all([AsyncStorage.getItem(HOSTS_KEY), AsyncStorage.getItem(SETTINGS_KEY)])
+    Promise.all([
+      AsyncStorage.getItem(HOSTS_KEY),
+      AsyncStorage.getItem(SETTINGS_KEY),
+    ])
       .then(([storedHosts, storedSettings]) => {
         setHosts(parseHosts(storedHosts));
         setSettings(parseSettings(storedSettings));
@@ -38,7 +48,7 @@ export const AppStateProvider = ({children}: {children: React.ReactNode}) => {
   }, []);
 
   const saveHost = useCallback((host: SavedHost) => {
-    setHosts(current => {
+    setHosts((current) => {
       const next = upsertHost(current, host);
       store(HOSTS_KEY, next);
       return next;
@@ -46,7 +56,7 @@ export const AppStateProvider = ({children}: {children: React.ReactNode}) => {
   }, []);
 
   const forgetHost = useCallback((uuid: string) => {
-    setHosts(current => {
+    setHosts((current) => {
       const next = removeHost(current, uuid);
       store(HOSTS_KEY, next);
       return next;
@@ -54,7 +64,7 @@ export const AppStateProvider = ({children}: {children: React.ReactNode}) => {
   }, []);
 
   const updateSettings = useCallback((change: Partial<Settings>) => {
-    setSettings(current => {
+    setSettings((current) => {
       const next = {...current, ...change};
       store(SETTINGS_KEY, next);
       return next;

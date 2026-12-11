@@ -1,8 +1,21 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {
+  Dimensions,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 
 import {Button} from '../components/Button';
 import {Focusable} from '../components/Focusable';
+import {
+  gridLinks,
+  itemsPerRow,
+  type FocusLinks,
+  useFocusTarget,
+} from '../components/focusLinks';
 import {Header} from '../components/Header';
 import {Notice} from '../components/Notice';
 import {Screen} from '../components/Screen';
@@ -10,7 +23,7 @@ import {PairDialog} from './PairDialog';
 import {core, errorText, type HostInfo} from '../state/core';
 import {useAppState} from '../state/AppState';
 import {parseAddress, type SavedHost} from '../state/hosts';
-import {colors, radius, space, type} from '../theme';
+import {colors, radius, space, type, s} from '../theme';
 
 type Status = 'checking' | 'online' | 'offline';
 
@@ -39,22 +52,31 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
   const [adding, setAdding] = useState(false);
   const [pairing, setPairing] = useState<HostInfo | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [headerRef, headerTarget] = useFocusTarget();
+  const [firstCardRef, , focusFirstCard] = useFocusTarget();
+  const toContent: FocusLinks = {down: focusFirstCard};
   const mounted = useRef(true);
-  useEffect(() => () => {
-    mounted.current = false;
-  }, []);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
 
   // Stores a card; replaces the one under `previousKey` (a PC first known
   // by address, then by its id once it answered).
-  const record = useCallback((key: string, entry: Entry, previousKey?: string) => {
-    if (!mounted.current) return;
-    setEntries(current => {
-      const next = {...current};
-      if (previousKey && previousKey !== key) delete next[previousKey];
-      next[key] = entry;
-      return next;
-    });
-  }, []);
+  const record = useCallback(
+    (key: string, entry: Entry, previousKey?: string) => {
+      if (!mounted.current) return;
+      setEntries((current) => {
+        const next = {...current};
+        if (previousKey && previousKey !== key) delete next[previousKey];
+        next[key] = entry;
+        return next;
+      });
+    },
+    [],
+  );
 
   // Looks up one PC and updates its card; returns what it found.
   const check = useCallback(
@@ -63,7 +85,11 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
       record(key, {host, status: 'checking'});
       try {
         const info = await core.getServerInfo(host.address, host.port);
-        record(info.uuid || key, {host: toSaved(info), status: 'online', info}, key);
+        record(
+          info.uuid || key,
+          {host: toSaved(info), status: 'online', info},
+          key,
+        );
         return info;
       } catch {
         record(key, {host, status: 'offline'});
@@ -79,11 +105,13 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
     await Promise.all(hosts.map(check));
     try {
       const addresses = await core.discoverHosts(2500);
-      const known = new Set(hosts.map(h => h.address));
+      const known = new Set(hosts.map((h) => h.address));
       await Promise.all(
         addresses
-          .filter(address => !known.has(address))
-          .map(address => check({address, port: 47989, name: address, uuid: ''})),
+          .filter((address) => !known.has(address))
+          .map((address) =>
+            check({address, port: 47989, name: address, uuid: ''}),
+          ),
       );
     } catch {
       // Discovery is a convenience; the user can add a PC by address.
@@ -92,7 +120,7 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
   }, [check, hosts]);
 
   // Runs once the saved PCs are known, and again if the list changes.
-  const hostKey = hosts.map(h => h.uuid).join(',');
+  const hostKey = hosts.map((h) => h.uuid).join(',');
   useEffect(() => {
     refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,7 +129,9 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
   const select = (entry: Entry) => {
     if (entry.status === 'checking') return;
     if (entry.status === 'offline' || !entry.info) {
-      setMessage(`${entry.host.name} isn't answering. Check that the PC is on and Sunshine is running.`);
+      setMessage(
+        `${entry.host.name} isn't answering. Check that the PC is on and Sunshine is running.`,
+      );
       return;
     }
     if (!entry.info.paired) {
@@ -112,18 +142,38 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
     onOpenHost(toSaved(entry.info));
   };
 
-  const list = Object.values(entries).sort((a, b) => a.host.name.localeCompare(b.host.name));
+  const list = Object.values(entries).sort((a, b) =>
+    a.host.name.localeCompare(b.host.name),
+  );
 
   return (
     <Screen>
       <Header
         title="Moonlight VegaOS"
-        subtitle={searching ? 'Looking for PCs on your network…' : 'Choose a PC to stream from'}
+        subtitle={
+          searching
+            ? 'Looking for PCs on your network…'
+            : 'Choose a PC to stream from'
+        }
         actions={
           <>
-            <Button label="Refresh" onPress={refresh} busy={searching} />
-            <Button label="Add PC" onPress={() => setAdding(true)} />
-            <Button label="Settings" onPress={onOpenSettings} />
+            <Button
+              label="Refresh"
+              onPress={refresh}
+              busy={searching}
+              targetRef={headerRef}
+              links={toContent}
+            />
+            <Button
+              label="Add PC"
+              onPress={() => setAdding(true)}
+              links={toContent}
+            />
+            <Button
+              label="Settings"
+              onPress={onOpenSettings}
+              links={toContent}
+            />
           </>
         }
       />
@@ -133,7 +183,7 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
       {adding ? (
         <AddHostPanel
           onCancel={() => setAdding(false)}
-          onFound={info => {
+          onFound={(info) => {
             setAdding(false);
             record(info.uuid, {host: toSaved(info), status: 'online', info});
             if (info.paired) {
@@ -149,19 +199,28 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
         <Notice
           title="No PCs found yet"
           detail="Make sure Sunshine is running on your PC and that both are on the same network. You can also add a PC by its IP address.">
-          <Button label="Add PC" variant="primary" onPress={() => setAdding(true)} preferredFocus />
+          <Button
+            label="Add PC"
+            variant="primary"
+            onPress={() => setAdding(true)}
+            preferredFocus
+          />
         </Notice>
       ) : null}
 
-      <ScrollView contentContainerStyle={styles.grid}>
-        {list.map((entry, index) => (
-          <HostCard
-            key={entry.host.uuid || entry.host.address}
-            entry={entry}
-            preferredFocus={index === 0 && !adding}
-            onPress={() => select(entry)}
-          />
-        ))}
+      <ScrollView>
+        <View style={styles.grid}>
+          {list.map((entry, index) => (
+            <HostCard
+              key={entry.host.uuid || entry.host.address}
+              entry={entry}
+              preferredFocus={index === 0 && !adding}
+              targetRef={index === 0 ? firstCardRef : undefined}
+              links={gridLinks(index, list.length, CARDS_PER_ROW, headerTarget)}
+              onPress={() => select(entry)}
+            />
+          ))}
+        </View>
       </ScrollView>
 
       {pairing ? (
@@ -180,11 +239,21 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
   );
 };
 
+const CARD_WIDTH = s(420);
+const CARDS_PER_ROW = itemsPerRow(
+  CARD_WIDTH,
+  space.l,
+  Dimensions.get('window').width - 2 * space.screenX,
+);
+
 const statusText = (entry: Entry): {label: string; color: string} => {
-  if (entry.status === 'checking') return {label: 'Checking…', color: colors.textMuted};
-  if (entry.status === 'offline') return {label: 'Offline', color: colors.danger};
+  if (entry.status === 'checking')
+    return {label: 'Checking…', color: colors.textMuted};
+  if (entry.status === 'offline')
+    return {label: 'Offline', color: colors.danger};
   if (!entry.info?.paired) return {label: 'Not paired', color: colors.warning};
-  if (entry.info.currentAppId) return {label: 'Game running', color: colors.accent};
+  if (entry.info.currentAppId)
+    return {label: 'Game running', color: colors.accent};
   return {label: 'Ready', color: colors.success};
 };
 
@@ -192,16 +261,22 @@ const HostCard = ({
   entry,
   onPress,
   preferredFocus,
+  targetRef,
+  links,
 }: {
   entry: Entry;
   onPress: () => void;
   preferredFocus: boolean;
+  targetRef?: (node: View | null) => void;
+  links?: FocusLinks;
 }) => {
   const status = statusText(entry);
   return (
     <Focusable
       onPress={onPress}
       preferredFocus={preferredFocus}
+      targetRef={targetRef}
+      links={links}
       accessibilityLabel={`${entry.host.name}, ${status.label}`}
       style={styles.card}
       focusedStyle={styles.cardFocused}>
@@ -214,7 +289,9 @@ const HostCard = ({
       </Text>
       <View style={styles.status}>
         <View style={[styles.dot, {backgroundColor: status.color}]} />
-        <Text style={[styles.statusText, {color: status.color}]}>{status.label}</Text>
+        <Text style={[styles.statusText, {color: status.color}]}>
+          {status.label}
+        </Text>
       </View>
     </Focusable>
   );
@@ -251,8 +328,8 @@ const AddHostPanel = ({
     <View style={styles.addPanel}>
       <Text style={type.heading}>Add a PC</Text>
       <Text style={styles.addHint}>
-        Type the PC's IP address. You can find it in Sunshine's web page or in Windows network
-        settings.
+        Type the PC's IP address. You can find it in Sunshine's web page or in
+        Windows network settings.
       </Text>
       <View style={styles.addRow}>
         <TextInput
@@ -284,19 +361,19 @@ const styles = StyleSheet.create({
     paddingBottom: space.xl,
   },
   card: {
-    width: 420,
-    height: 250,
+    width: CARD_WIDTH,
+    height: s(250),
     padding: space.l,
     borderRadius: radius.l,
     backgroundColor: colors.surface,
     justifyContent: 'flex-end',
   },
   cardFocused: {backgroundColor: colors.surfaceFocused},
-  cardIcon: {fontSize: 44, marginBottom: 'auto'},
+  cardIcon: {fontSize: s(44), marginBottom: 'auto'},
   cardAddress: {...type.caption, marginTop: space.xs},
   status: {flexDirection: 'row', alignItems: 'center', marginTop: space.s},
-  dot: {width: 14, height: 14, borderRadius: 7, marginRight: space.s},
-  statusText: {fontSize: 21, fontWeight: '700'},
+  dot: {width: s(14), height: s(14), borderRadius: s(7), marginRight: space.s},
+  statusText: {fontSize: s(21), fontWeight: '700'},
   message: {...type.body, color: colors.warning, marginBottom: space.m},
   addPanel: {
     padding: space.l,
@@ -308,14 +385,14 @@ const styles = StyleSheet.create({
   addRow: {flexDirection: 'row', alignItems: 'center', gap: space.m},
   input: {
     flex: 1,
-    height: 68,
+    height: s(68),
     paddingHorizontal: space.m,
     borderRadius: radius.m,
-    borderWidth: 4,
+    borderWidth: s(4),
     borderColor: colors.surfaceFocused,
     backgroundColor: colors.background,
     color: colors.text,
-    fontSize: 26,
+    fontSize: s(26),
   },
   error: {...type.body, color: colors.danger, marginTop: space.m},
 });

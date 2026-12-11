@@ -1,5 +1,6 @@
 #include "core/StreamSession.h"
 
+#include "core/CrashReporter.h"
 #include "core/DirectAudioRenderer.h"
 #include "core/DirectVideoRenderer.h"
 #include "core/Identity.h"
@@ -23,6 +24,8 @@ std::mutex gActiveMutex;
 StreamSession* gActive = nullptr;
 
 // moonlight-common-c calls these from its own threads.
+// A C++ exception must never unwind into the C library (that aborts the
+// process), so each call is guarded and failures are logged instead.
 template <typename Fn>
 auto withActive(Fn&& fn, decltype(fn(std::declval<StreamSession&>())) fallback) {
   StreamSession* session;
@@ -30,7 +33,15 @@ auto withActive(Fn&& fn, decltype(fn(std::declval<StreamSession&>())) fallback) 
     std::lock_guard<std::mutex> lock(gActiveMutex);
     session = gActive;
   }
-  return session ? fn(*session) : fallback;
+  if (!session) return fallback;
+  try {
+    return fn(*session);
+  } catch (const std::exception& error) {
+    systemLog(std::string("error in stream callback: ") + error.what());
+  } catch (...) {
+    systemLog("unknown error in stream callback");
+  }
+  return fallback;
 }
 
 int videoSetup(int format, int width, int height, int fps, void*, int) {

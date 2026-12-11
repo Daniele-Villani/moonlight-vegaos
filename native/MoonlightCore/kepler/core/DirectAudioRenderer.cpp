@@ -504,8 +504,12 @@ void DirectAudioRenderer::outputLoop() {
       int queuedMs = -1;
       try {
         const auto presented = state->playback->getPresentedFrameCount();
-        queuedMs = static_cast<int>((state->framesWritten - presented) * 1000 /
-                                    state->sampleRate);
+        // The output's presented count can briefly run ahead of what was
+        // written (it restarts after an underrun), giving nonsense values.
+        if (presented <= state->framesWritten) {
+          queuedMs = static_cast<int>((state->framesWritten - presented) * 1000 /
+                                      state->sampleRate);
+        }
       } catch (...) {
       }
       if (state->decodeCount >= 100) {
