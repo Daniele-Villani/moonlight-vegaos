@@ -56,6 +56,11 @@ class DirectAudioRenderer {
   // Plays the block in state's pcm, decoded from a packet that arrived at
   // `arrived` (zero if unknown).
   void play(State& state, std::chrono::steady_clock::time_point arrived);
+  // Tracks how much sound the output normally holds and decides when to
+  // drop some because it is running behind.
+  void measureQueue(State& state, std::int64_t presented, int queuedMs);
+  // While the PC sends no sound, feeds the output silence so it keeps going.
+  void keepAlive(State& state);
 
   Logger logger_;
   std::shared_ptr<State> state_;

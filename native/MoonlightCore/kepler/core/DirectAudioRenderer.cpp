@@ -90,10 +90,27 @@ constexpr auto kInputWait = std::chrono::milliseconds(5);
 // instead of played, so a hiccup can't leave the audio permanently behind.
 constexpr auto kMaxAge = std::chrono::milliseconds(60);
 
-// Most sound allowed in the output's queue before decoded sound is
-// dropped: the TV's audio clock running a little slower than the PC's would
-// otherwise build up delay over a long session.
-constexpr int kMaxQueuedMs = 60;
+// Most sound allowed in the output's queue before decoded sound is dropped:
+// the TV's audio clock running a little slower than the PC's would otherwise
+// build up delay over a long session. 60 ms suits the TV's speakers in
+// low-latency mode. Bluetooth headphones take sound in large blocks and only
+// start playing once almost a second has piled up; once playing they need
+// little more than one block queued, so that pile-up is dropped.
+constexpr int kMinQueueLimitMs = 60;
+constexpr int kStartBlocks = 1;
+// Each time the output runs dry the limit rises one block, up to this.
+constexpr int kMaxQueueLimitMs = 200;
+// The queue is judged by its lowest level over each window, which ignores
+// the ups and downs of block-sized writes, and must stay above the limit
+// for this many windows in a row before sound is dropped.
+constexpr auto kQueueWindow = std::chrono::seconds(1);
+constexpr int kWindowsBeforeTrim = 2;
+
+// The PC sends nothing while the game is silent. Without sound the output
+// stops, and Bluetooth then waits for almost a second of sound before it
+// plays again. So after this long without sound the output is fed silence,
+// one block per block played, to keep it running at the same delay.
+constexpr auto kSilenceAfter = std::chrono::milliseconds(100);
 
 // What the decoder outputs. It refuses 16-bit and by default gives 4-byte
 // samples, which are either float or 32-bit integers.
@@ -171,6 +188,21 @@ struct DirectAudioRenderer::State {
   std::uint64_t played = 0;
   std::uint64_t tooLate = 0;
   std::uint64_t trimmed = 0;
+  // Queue control (see kMinQueueLimitMs).
+  bool outputPlaying = false;     // Has the output presented any sound yet?
+  Clock::time_point windowStart;
+  int windowMinMs = -1;           // Lowest queue in the current window.
+  int queueLimitMs = -1;          // Set once the block size is known.
+  int windowsAbove = 0;           // Windows in a row above the limit.
+  int trimMs = 0;                 // Sound still to drop to get back under it.
+  std::int64_t lastPresented = -1;
+  std::int64_t capacityFrames = 0;  // Most the output can hold.
+  Clock::time_point playingSince;
+  Clock::time_point lastSound;      // Last decoded sound handed to play().
+  Clock::time_point lastSilence;    // Last silent block written.
+  std::uint64_t silentBlocks = 0;
+  std::vector<std::int16_t> silence;
+  bool inSilence = false;
   std::uint64_t decodeUsTotal = 0;
   std::uint64_t decodeCount = 0;
 
@@ -301,6 +333,8 @@ void DirectAudioRenderer::start(const OpusLayout& layout) {
     state->decodeBuffer.resize(static_cast<std::size_t>(std::max(samplesPerFrame, 960) *
                                                         channelCount));
     state->chunkFrames = std::max(state->playback->getFramesPerBuffer(), 1);
+  state->capacityFrames = static_cast<std::int64_t>(state->chunkFrames) *
+                          std::max(state->playback->getBufferCount(), 1);
     state->playback->start();
     logger_("direct audio started (" + std::to_string(sampleRate) + " Hz, 5.1 surround via " +
             "libopus, output buffer " + std::to_string(state->playback->getFramesPerBuffer()) +
@@ -356,6 +390,8 @@ void DirectAudioRenderer::start(const OpusLayout& layout) {
   state->reader = state->transform->getOutputBufferQueue()->attachAsReader(nullptr);
   state->transform->startAsync();
   state->chunkFrames = std::max(state->playback->getFramesPerBuffer(), 1);
+  state->capacityFrames = static_cast<std::int64_t>(state->chunkFrames) *
+                          std::max(state->playback->getBufferCount(), 1);
   state->playback->start();
 
   logger_("direct audio started (" + std::to_string(sampleRate) + " Hz, " +
@@ -469,6 +505,7 @@ void DirectAudioRenderer::outputLoop() {
     }
     if (status == kbq::DequeueStatus::QUEUE_CLOSED) break;
     if (status != kbq::DequeueStatus::FRAME_OK || !frame.bufferGroup) {
+      keepAlive(*state);
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
       continue;
     }
@@ -563,9 +600,13 @@ void DirectAudioRenderer::softwareOutputLoop() {
     Clock::time_point arrived;
     {
       std::unique_lock<std::mutex> lock(state->decodedMutex);
-      state->decodedReady.wait_for(lock, std::chrono::milliseconds(20),
+      state->decodedReady.wait_for(lock, std::chrono::milliseconds(5),
                                    [&] { return !state->decoded.empty() || !running_; });
-      if (state->decoded.empty()) continue;
+      if (state->decoded.empty()) {
+        lock.unlock();
+        keepAlive(*state);
+        continue;
+      }
       state->pcm = std::move(state->decoded.front().first);
       arrived = state->decoded.front().second;
       state->decoded.pop_front();
@@ -577,6 +618,8 @@ void DirectAudioRenderer::softwareOutputLoop() {
 void DirectAudioRenderer::play(State& stateRef, Clock::time_point arrived) {
   auto* state = &stateRef;
   const int bytesPerFrame = state->channels * 2;
+  state->lastSound = Clock::now();
+  state->inSilence = false;
   {
     if (arrived != Clock::time_point{}) {
       const auto age = Clock::now() - arrived;
@@ -599,8 +642,9 @@ void DirectAudioRenderer::play(State& stateRef, Clock::time_point arrived) {
     const std::size_t chunk = static_cast<std::size_t>(state->chunkFrames * state->channels);
     while (state->pending.size() >= chunk && running_) {
       int queuedMs = -1;
+      std::int64_t presented = -1;
       try {
-        const auto presented = state->playback->getPresentedFrameCount();
+        presented = state->playback->getPresentedFrameCount();
         // The output's presented count can briefly run ahead of what was
         // written (it restarts after an underrun), giving nonsense values.
         if (presented <= state->framesWritten) {
@@ -609,6 +653,7 @@ void DirectAudioRenderer::play(State& stateRef, Clock::time_point arrived) {
         }
       } catch (...) {
       }
+      measureQueue(*state, presented, queuedMs);
       if (state->decodeCount >= 100) {
         const int decodeMs = static_cast<int>(
             (state->decodeUsTotal / state->decodeCount + 500) / 1000);
@@ -623,7 +668,8 @@ void DirectAudioRenderer::play(State& stateRef, Clock::time_point arrived) {
         state->decodeUsTotal = 0;
         state->decodeCount = 0;
       }
-      if (queuedMs > kMaxQueuedMs) {
+      if (state->trimMs > 0) {
+        state->trimMs -= state->chunkFrames * 1000 / state->sampleRate;
         if (++state->trimmed == 1 || state->trimmed % 100 == 0) {
           logger_("audio output running behind, dropped chunks: " +
                   std::to_string(state->trimmed));
@@ -651,6 +697,89 @@ void DirectAudioRenderer::play(State& stateRef, Clock::time_point arrived) {
       state->pending.erase(state->pending.begin(),
                            state->pending.begin() + static_cast<std::ptrdiff_t>(consumed));
     }
+  }
+}
+
+void DirectAudioRenderer::measureQueue(State& state, std::int64_t presented, int queuedMs) {
+  const auto now = Clock::now();
+  const int blockMs = std::max(1, state.chunkFrames * 1000 / state.sampleRate);
+  if (state.queueLimitMs < 0) {
+    state.queueLimitMs = std::max(kMinQueueLimitMs, kStartBlocks * blockMs);
+  }
+  // The output restarts its count after running dry: the queue was too
+  // small for it, so allow one more block, and count from the restart.
+  // A count that goes backwards, past what was written, or implies more
+  // queued than the output holds means it restarted: count from there.
+  const bool restarted =
+      presented >= 0 &&
+      (presented < state.lastPresented || presented > state.framesWritten ||
+       (state.capacityFrames > 0 &&
+        state.framesWritten - presented > state.capacityFrames + state.chunkFrames));
+  if (presented >= 0) state.lastPresented = presented;
+  if (restarted) {
+    state.framesWritten = presented;
+    state.windowsAbove = 0;
+    state.trimMs = 0;
+    state.windowMinMs = -1;
+    if (state.outputPlaying) {
+      // Allow one more block, at most once a second.
+      if (now - state.playingSince > kQueueWindow) {
+        state.queueLimitMs = std::min(kMaxQueueLimitMs, state.queueLimitMs + blockMs);
+      }
+      logger_("audio output ran dry, queue limit now " + std::to_string(state.queueLimitMs) +
+              " ms");
+      state.outputPlaying = false;
+    }
+    return;
+  }
+  if (!state.outputPlaying) {
+    // Until the output starts playing its queue only fills up.
+    if (presented <= 0) return;
+    state.outputPlaying = true;
+    state.playingSince = now;
+    state.windowStart = now;
+    state.windowMinMs = -1;
+    logger_("audio output playing, " + std::to_string(queuedMs) + " ms queued, limit " +
+            std::to_string(state.queueLimitMs) + " ms");
+    return;
+  }
+  if (queuedMs >= 0 && (state.windowMinMs < 0 || queuedMs < state.windowMinMs)) {
+    state.windowMinMs = queuedMs;
+  }
+  if (now - state.windowStart < kQueueWindow) return;
+  const int windowMin = state.windowMinMs;
+  state.windowStart = now;
+  state.windowMinMs = -1;
+  if (windowMin <= state.queueLimitMs) {
+    state.windowsAbove = 0;
+  } else if (++state.windowsAbove >= kWindowsBeforeTrim && state.trimMs <= 0) {
+    // Drop enough to end one block under the limit.
+    state.trimMs = windowMin - state.queueLimitMs + blockMs;
+    state.windowsAbove = 0;
+  }
+}
+
+void DirectAudioRenderer::keepAlive(State& state) {
+  if (!state.outputPlaying || state.lastSound == Clock::time_point{}) return;
+  const auto now = Clock::now();
+  if (now - state.lastSound < kSilenceAfter) return;
+  const auto block = std::chrono::microseconds(
+      static_cast<std::int64_t>(state.chunkFrames) * 1000000 / state.sampleRate);
+  if (state.inSilence && now - state.lastSilence < block) return;
+  if (!state.inSilence) {
+    state.inSilence = true;
+    if (++state.silentBlocks == 1) {
+      logger_("no sound from the PC, keeping the audio output going with silence");
+    }
+  }
+  state.lastSilence = now;
+  const std::size_t samples = static_cast<std::size_t>(state.chunkFrames * state.channels);
+  if (state.silence.size() != samples) state.silence.assign(samples, 0);
+  try {
+    const auto written = state.playback->write(apmf::detail::ArrayView<std::uint8_t const>(
+        reinterpret_cast<const std::uint8_t*>(state.silence.data()), samples * 2));
+    if (written > 0) state.framesWritten += written / (state.channels * 2);
+  } catch (...) {
   }
 }
 
