@@ -3,11 +3,13 @@ export type FrameRate = 30 | 60;
 /** 'auto': HEVC when the PC and this device both support it, else H.264. */
 export type VideoFormat = 'auto' | 'h264';
 export type Codec = 'h264' | 'hevc';
+export type Sound = 'stereo' | '5.1';
 
 export interface Settings {
   resolution: Resolution;
   fps: FrameRate;
   videoFormat: VideoFormat;
+  sound: Sound;
   /** null = automatic for the resolution and frame rate. */
   bitrateMbps: number | null;
   showStats: boolean;
@@ -19,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   resolution: '1080p',
   fps: 60,
   videoFormat: 'auto',
+  sound: 'stereo',
   bitrateMbps: null,
   showStats: false,
   quitAppOnExit: true,
@@ -70,6 +73,7 @@ export const parseSettings = (json: string | null): Settings => {
   if (raw.videoFormat === 'auto' || raw.videoFormat === 'h264') {
     settings.videoFormat = raw.videoFormat;
   }
+  if (raw.sound === 'stereo' || raw.sound === '5.1') settings.sound = raw.sound;
   if (
     raw.bitrateMbps === null ||
     (typeof raw.bitrateMbps === 'number' &&
@@ -108,9 +112,14 @@ export const canPlay = (
  * The stream to request: falls back from 4K when this device can't decode
  * it (settings may come from before a change of device). HEVC is offered
  * when allowed and decodable, and required when H.264 can't be played at
- * that size: the PC then has to provide HEVC.
+ * that size: the PC then has to provide HEVC. 5.1 sound falls back to stereo
+ * when the audio output can't take it.
  */
-export const streamMode = (settings: Settings, canDecode: CanDecode) => {
+export const streamMode = (
+  settings: Settings,
+  canDecode: CanDecode,
+  canPlaySurround: () => boolean = () => false,
+) => {
   let resolution = settings.resolution;
   if (
     resolution === '4k' &&
@@ -127,6 +136,7 @@ export const streamMode = (settings: Settings, canDecode: CanDecode) => {
     fps: settings.fps,
     allowHevc,
     requireHevc: allowHevc && !canDecode('h264', width, height, settings.fps),
+    surround: settings.sound === '5.1' && canPlaySurround(),
     bitrateKbps:
       (settings.bitrateMbps ?? automaticBitrateMbps(resolution, settings.fps)) *
       1000,

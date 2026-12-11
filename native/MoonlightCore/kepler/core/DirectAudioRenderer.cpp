@@ -14,7 +14,11 @@
 #include <apmf/iface/com/amazon/kepler/audio/AudioFlags.h>
 #include <apmf/iface/com/amazon/kepler/audio/AudioStreamTag.h>
 #include <apmf/iface/com/amazon/kepler/audio/AudioUsage.h>
+#include <apmf/iface/com/amazon/kepler/audio/AudioDeviceType.h>
 #include <apmf/iface/com/amazon/kepler/audio/ChannelMask.h>
+#include <apmf/iface/com/amazon/kepler/audio/IAudioManager.h>
+#include <apmf/iface/com/amazon/kepler/audio/IAudioManagerFactory.h>
+#include <opus_multistream.h>
 #include <apmf/iface/com/amazon/kepler/audio/IAudioFocus.h>
 #include <apmf/iface/com/amazon/kepler/audio/IAudioFocusAttributes.h>
 #include <apmf/iface/com/amazon/kepler/audio/IAudioFocusAttributesBuilder.h>
@@ -51,6 +55,8 @@
 #include <chrono>
 #include <cstring>
 #include <exception>
+#include <condition_variable>
+#include <deque>
 #include <mutex>
 #include <stdexcept>
 #include <unordered_map>
@@ -169,6 +175,18 @@ struct DirectAudioRenderer::State {
   std::uint64_t decodeCount = 0;
 
   std::atomic<int> delayMs{-1};
+
+  // 5.1 only: libopus decodes on the network thread and hands blocks to the
+  // output thread here.
+  OpusMSDecoder* opus = nullptr;
+  std::vector<std::int16_t> decodeBuffer;  // Network thread only.
+  std::mutex decodedMutex;
+  std::condition_variable decodedReady;
+  std::deque<std::pair<std::vector<std::int16_t>, Clock::time_point>> decoded;
+
+  ~State() {
+    if (opus) opus_multistream_decoder_destroy(opus);
+  }
 };
 
 namespace {
@@ -207,9 +225,14 @@ DirectAudioRenderer::DirectAudioRenderer(Logger logger)
 
 DirectAudioRenderer::~DirectAudioRenderer() { stop(); }
 
-void DirectAudioRenderer::start(int sampleRate, int channelCount, int samplesPerFrame) {
-  if (channelCount < 1 || channelCount > 2) {
-    throw std::runtime_error("only mono or stereo audio is supported");
+void DirectAudioRenderer::start(const OpusLayout& layout) {
+  const int sampleRate = layout.sampleRate;
+  const int channelCount = layout.channels;
+  const int samplesPerFrame = layout.samplesPerFrame;
+  const bool surround = channelCount == 6;
+  if (channelCount != 1 && channelCount != 2 && !surround) {
+    throw std::runtime_error("unsupported audio layout: " + std::to_string(channelCount) +
+                             " channels");
   }
   auto state = std::make_shared<State>();
   state->sampleRate = sampleRate;
@@ -237,9 +260,12 @@ void DirectAudioRenderer::start(int sampleRate, int channelCount, int samplesPer
   // buffer it allows.
   auto streams = process->getComponent("/com.amazon.kepler.audiostream")
                      .QueryInterface<kau::IAudioStream>();
+  // 5.1 in Opus/Vorbis order (front left, front right, centre, LFE, rear
+  // left, rear right) once decoded with the host's mapping.
   kau::AudioConfig config{sampleRate, kau::SampleFormat::PCM_16_BIT,
-                          channelCount == 2 ? kau::ChannelMask::MASK_STEREO
-                                            : kau::ChannelMask::MASK_MONO,
+                          surround               ? kau::ChannelMask::MASK_5POINT1
+                          : channelCount == 2    ? kau::ChannelMask::MASK_STEREO
+                                                 : kau::ChannelMask::MASK_MONO,
                           kau::SampleLayout::INTERLEAVED};
   kau::AudioFlags flags{};
   flags.lowLatency = true;
@@ -261,6 +287,29 @@ void DirectAudioRenderer::start(int sampleRate, int channelCount, int samplesPer
   state->playback = builder->build();
   if (!state->playback->initCheck()) {
     throw std::runtime_error("audio output failed to initialise");
+  }
+
+  if (surround) {
+    int error = OPUS_OK;
+    state->opus = opus_multistream_decoder_create(sampleRate, channelCount, layout.streams,
+                                                  layout.coupledStreams, layout.mapping, &error);
+    if (!state->opus || error != OPUS_OK) {
+      throw std::runtime_error(std::string("surround decoder failed to start: ") +
+                               opus_strerror(error));
+    }
+    state->decodedFormat = DecodedFormat::Int16;
+    state->decodeBuffer.resize(static_cast<std::size_t>(std::max(samplesPerFrame, 960) *
+                                                        channelCount));
+    state->chunkFrames = std::max(state->playback->getFramesPerBuffer(), 1);
+    state->playback->start();
+    logger_("direct audio started (" + std::to_string(sampleRate) + " Hz, 5.1 surround via " +
+            "libopus, output buffer " + std::to_string(state->playback->getFramesPerBuffer()) +
+            " x " + std::to_string(state->playback->getBufferCount()) + ", output latency " +
+            std::to_string(state->playback->getLatencyInMs()) + " ms)");
+    state_ = state;
+    running_ = true;
+    outputThread_ = std::thread([this] { softwareOutputLoop(); });
+    return;
   }
 
   // Decoder: Vega's Opus decoder. Ask for float samples so the format is
@@ -325,6 +374,29 @@ void DirectAudioRenderer::submit(const char* data, int size) {
   if (!state || !running_) return;
   // A lost packet: nothing to decode. The output plays on through the gap.
   if (!data || size <= 0) return;
+  if (state->opus) {
+    const auto arrived = Clock::now();
+    const int frames = opus_multistream_decode(
+        state->opus, reinterpret_cast<const unsigned char*>(data), size,
+        state->decodeBuffer.data(),
+        static_cast<int>(state->decodeBuffer.size() / state->channels), 0);
+    if (frames <= 0) {
+      if (++state->inputDropped == 1 || state->inputDropped % 100 == 0) {
+        logger_(std::string("surround packet not decoded (") + opus_strerror(frames) +
+                "), skipped: " + std::to_string(state->inputDropped));
+      }
+      return;
+    }
+    std::vector<std::int16_t> block(
+        state->decodeBuffer.begin(),
+        state->decodeBuffer.begin() + static_cast<std::ptrdiff_t>(frames * state->channels));
+    {
+      std::lock_guard<std::mutex> lock(state->decodedMutex);
+      state->decoded.emplace_back(std::move(block), arrived);
+    }
+    state->decodedReady.notify_one();
+    return;
+  }
   const auto pts = (state->nextPts += static_cast<std::uint64_t>(state->frameDurationUs));
 
   kbq::Frame frame;
@@ -481,6 +553,31 @@ void DirectAudioRenderer::outputLoop() {
               formatName(state->decodedFormat));
     }
 
+    play(*state, arrived);
+  }
+}
+
+void DirectAudioRenderer::softwareOutputLoop() {
+  auto state = state_;
+  while (running_) {
+    Clock::time_point arrived;
+    {
+      std::unique_lock<std::mutex> lock(state->decodedMutex);
+      state->decodedReady.wait_for(lock, std::chrono::milliseconds(20),
+                                   [&] { return !state->decoded.empty() || !running_; });
+      if (state->decoded.empty()) continue;
+      state->pcm = std::move(state->decoded.front().first);
+      arrived = state->decoded.front().second;
+      state->decoded.pop_front();
+    }
+    play(*state, arrived);
+  }
+}
+
+void DirectAudioRenderer::play(State& stateRef, Clock::time_point arrived) {
+  auto* state = &stateRef;
+  const int bytesPerFrame = state->channels * 2;
+  {
     if (arrived != Clock::time_point{}) {
       const auto age = Clock::now() - arrived;
       state->decodeUsTotal += static_cast<std::uint64_t>(
@@ -491,7 +588,7 @@ void DirectAudioRenderer::outputLoop() {
           logger_("audio arrived late from the decoder, dropped blocks: " +
                   std::to_string(state->tooLate));
         }
-        continue;
+        return;
       }
     }
 
@@ -568,7 +665,7 @@ void DirectAudioRenderer::stop() {
   auto state = std::move(state_);
   if (!state) return;
   try {
-    state->transform->stopAsync();
+    if (state->transform) state->transform->stopAsync();
   } catch (...) {
   }
   try {
@@ -585,6 +682,34 @@ void DirectAudioRenderer::stop() {
           std::to_string(state->inputDropped) + " dropped at input, " +
           std::to_string(state->tooLate) + " late, " + std::to_string(state->trimmed) +
           " trimmed)");
+}
+
+bool canPlaySurround() {
+  try {
+    kau::AudioFlags flags{};
+    flags.lowLatency = true;
+    kau::AudioAttributes attributes{kau::AudioContentType::GAME, kau::AudioUsage::MEDIA, flags,
+                                    kau::AudioStreamTag{""}};
+    auto manager = apmf::GetProcessObject()
+                       ->getComponent("/com.amazon.kepler.audiomanager")
+                       .QueryInterface<kau::IAudioManagerFactory>()
+                       ->getAudioManager();
+    for (const auto& type : {kau::AudioDeviceType::HDMI, kau::AudioDeviceType::HDMI_ARC,
+                             kau::AudioDeviceType::HDMI_EARC}) {
+      try {
+        for (const auto& config : manager->getSupportedPlaybackConfigurations(attributes, type)) {
+          if (config.sampleRate == 48000 &&
+              config.channelMask.value == kau::ChannelMask::MASK_5POINT1.value &&
+              config.sampleFormat.value == kau::SampleFormat::PCM_16_BIT.value) {
+            return true;
+          }
+        }
+      } catch (const std::exception&) {
+      }
+    }
+  } catch (const std::exception&) {
+  }
+  return false;
 }
 
 }  // namespace moonlight::media

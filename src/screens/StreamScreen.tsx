@@ -96,8 +96,10 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
       core.setVideoSurface(handle);
       if (startedStream.current) return;
       startedStream.current = true;
-      const mode = streamMode(settings, (codec, w, h, fps) =>
-        core.canDecodeVideo(codec, w, h, fps),
+      const mode = streamMode(
+        settings,
+        (codec, w, h, fps) => core.canDecodeVideo(codec, w, h, fps),
+        () => core.canPlaySurround(),
       );
       core
         .startStream(
@@ -111,6 +113,7 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
           settings.playAudioOnPc,
           mode.allowHevc,
           mode.requireHevc,
+          mode.surround,
         )
         .catch((e) => leave(errorText(e), false));
     },
@@ -193,7 +196,12 @@ const StatsOverlay = ({stats}: {stats: Stats}) => {
       {line('Frame rate', `${(stats.receivedFps ?? 0).toFixed(0)} fps`)}
       {line('Network', ms(stats.networkMs))}
       {line('Decoding', ms(stats.decodeMs))}
-      {line('Audio delay', ms(stats.audioDelayMs))}
+      {line(
+        'Sound',
+        `${stats.audioChannels === 6 ? '5.1' : 'Stereo'} · ${ms(
+          stats.audioDelayMs,
+        )} delay`,
+      )}
       {line('Dropped frames', `${stats.framesDropped ?? 0}`)}
     </View>
   );

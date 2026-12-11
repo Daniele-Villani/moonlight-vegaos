@@ -2,6 +2,7 @@
 
 #include "core/CrashReporter.h"
 #include "core/DecoderCapabilities.h"
+#include "core/DirectAudioRenderer.h"
 #include "core/Discovery.h"
 #include "core/HostApi.h"
 #include "core/Pairing.h"
@@ -135,6 +136,7 @@ void MoonlightCore::aggregateMethods(
   methods.addMethod("setVideoSurface", &MoonlightCore::setVideoSurface);
   methods.addMethod("setStreamListener", &MoonlightCore::setStreamListener);
   methods.addMethod("startStream", &MoonlightCore::startStream);
+  methods.addMethod("canPlaySurround", &MoonlightCore::canPlaySurround);
   methods.addMethod("stopStream", &MoonlightCore::stopStream);
   methods.addMethod("sendGamepad", &MoonlightCore::sendGamepad);
   methods.addMethod("gamepadArrived", &MoonlightCore::gamepadArrived);
@@ -228,14 +230,16 @@ void MoonlightCore::setStreamListener(tm::Callback listener) {
   shared_->listener = std::move(listener);
 }
 
+bool MoonlightCore::canPlaySurround() { return moonlight::media::canPlaySurround(); }
+
 tm::Promise MoonlightCore::startStream(std::string address, double port, double appId,
                                        double width, double height, double fps,
                                        double bitrateKbps, bool playAudioOnHost,
-                                       bool allowHevc, bool requireHevc) {
+                                       bool allowHevc, bool requireHevc, bool surround) {
   auto shared = shared_;
   return inBackground([shared, address = std::move(address), port, appId, width, height, fps,
                        bitrateKbps, playAudioOnHost, allowHevc,
-                       requireHevc](tm::Promise& promise) {
+                       requireHevc, surround](tm::Promise& promise) {
     std::lock_guard<std::mutex> lock(shared->streamMutex);
     if (shared->session) {
       shared->session->stop(false);
@@ -256,6 +260,7 @@ tm::Promise MoonlightCore::startStream(std::string address, double port, double 
     config.bitrateKbps = static_cast<int>(bitrateKbps);
     config.playAudioOnHost = playAudioOnHost;
     config.allowHevc = allowHevc;
+    config.surround = surround;
     std::weak_ptr<Shared> weak = shared;
     auto session = std::make_shared<StreamSession>(
         std::move(host), static_cast<int>(appId), config, [weak](const StreamEvent& event) {

@@ -25,6 +25,7 @@ import {
   canPlay,
   type FrameRate,
   type Resolution,
+  type Sound,
   type VideoFormat,
 } from '../state/settings';
 import {colors, radius, space, type, s} from '../theme';
@@ -60,6 +61,7 @@ export const SettingsScreen = ({onBack}: Props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [settings.videoFormat],
   );
+  const surroundOnThisDevice = useMemo(() => core.canPlaySurround(), []);
   const hevcOnThisDevice = useMemo(
     () => core.canDecodeVideo('hevc', 1920, 1080, 60),
     [],
@@ -165,6 +167,24 @@ export const SettingsScreen = ({onBack}: Props) => {
                       : {}),
                   })
                 }
+              />
+            ))}
+          </Row>
+          <Row
+            label="Sound"
+            note={
+              surroundOnThisDevice
+                ? '5.1 sends separate channels to a surround system. TV speakers and stereo soundbars mix them down. Nothing to change on the PC.'
+                : "This device's audio output doesn't take 5.1 sound, so stereo is always used."
+            }>
+            {(['stereo', '5.1'] as Sound[]).map((value, index) => (
+              <Choice
+                key={value}
+                links={inRow(index, 2)}
+                label={value === '5.1' ? '5.1 surround' : 'Stereo'}
+                selected={settings.sound === value}
+                disabled={value === '5.1' && !surroundOnThisDevice}
+                onPress={() => updateSettings({sound: value})}
               />
             ))}
           </Row>

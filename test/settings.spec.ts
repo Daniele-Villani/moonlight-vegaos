@@ -52,6 +52,7 @@ describe('settings', () => {
       fps: 60,
       allowHevc: true,
       requireHevc: false,
+      surround: false,
       bitrateKbps: 80000,
     });
     expect(streamMode(settings, () => false)).toEqual({
@@ -60,6 +61,7 @@ describe('settings', () => {
       fps: 60,
       allowHevc: false,
       requireHevc: false,
+      surround: false,
       bitrateKbps: 20000,
     });
   });
@@ -91,6 +93,36 @@ describe('settings', () => {
       allowHevc: false,
       requireHevc: false,
     });
+  });
+
+  it('asks for 5.1 only when chosen and the output takes it', () => {
+    const surround = {...DEFAULT_SETTINGS, sound: '5.1' as const};
+    expect(
+      streamMode(
+        surround,
+        () => true,
+        () => true,
+      ).surround,
+    ).toBe(true);
+    expect(
+      streamMode(
+        surround,
+        () => true,
+        () => false,
+      ).surround,
+    ).toBe(false);
+    expect(
+      streamMode(
+        DEFAULT_SETTINGS,
+        () => true,
+        () => true,
+      ).surround,
+    ).toBe(false);
+  });
+
+  it('reads the stored sound setting', () => {
+    expect(parseSettings(JSON.stringify({sound: '5.1'})).sound).toBe('5.1');
+    expect(parseSettings(JSON.stringify({sound: '7.1'})).sound).toBe('stereo');
   });
 
   it('reads the stored video format', () => {

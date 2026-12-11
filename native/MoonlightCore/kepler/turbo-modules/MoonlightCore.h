@@ -30,13 +30,15 @@ class MoonlightCore : public tm::KeplerTurboModule {
   tm::Promise getApps(std::string address, double port);
   tm::Promise getBoxArt(std::string address, double port, double appId);
   tm::Promise quitApp(std::string address, double port);
+  // Whether the audio output takes 5.1 sound (it may mix it down itself).
+  bool canPlaySurround();
   bool canDecodeVideo(std::string codec, double width, double height, double fps);
 
   void setVideoSurface(std::string handle);
   void setStreamListener(tm::Callback listener);
   tm::Promise startStream(std::string address, double port, double appId, double width,
                           double height, double fps, double bitrateKbps, bool playAudioOnHost, bool allowHevc,
-                          bool requireHevc);
+                          bool requireHevc, bool surround);
   tm::Promise stopStream(bool quitApp);
   void sendGamepad(double buttons, double leftTrigger, double rightTrigger, double leftX,
                    double leftY, double rightX, double rightY);

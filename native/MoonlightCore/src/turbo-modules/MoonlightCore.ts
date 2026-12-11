@@ -44,6 +44,8 @@ export interface MoonlightCore extends KeplerTurboModule {
   getBoxArt(address: string, port: number, appId: number): Promise<string>;
   /** Quits whatever app is running on the PC. */
   quitApp(address: string, port: number): Promise<void>;
+  /** Whether the audio output takes 5.1 sound. */
+  canPlaySurround(): boolean;
   canDecodeVideo(
     codec: 'h264' | 'hevc',
     width: number,
@@ -66,6 +68,8 @@ export interface MoonlightCore extends KeplerTurboModule {
     allowHevc: boolean,
     /** This device can't play H.264 at this size: fail clearly if the PC has no HEVC. */
     requireHevc: boolean,
+    /** Ask for 5.1 sound instead of stereo. */
+    surround: boolean,
   ): Promise<void>;
   stopStream(quitApp: boolean): Promise<void>;
   sendGamepad(

@@ -20,6 +20,18 @@ set(USE_STATIC_MBEDTLS_LIBRARY ON CACHE BOOL "" FORCE)
 set(MBEDTLS_FATAL_WARNINGS OFF CACHE BOOL "" FORCE)
 add_subdirectory(${THIRD_PARTY}/mbedtls ${CMAKE_BINARY_DIR}/mbedtls EXCLUDE_FROM_ALL)
 
+# libopus: decodes 5.1 surround, which is multistream Opus that Vega's own
+# Opus decoder can't be configured for. Stereo still uses Vega's decoder.
+set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+set(OPUS_DRED OFF CACHE BOOL "" FORCE)
+set(OPUS_OSCE OFF CACHE BOOL "" FORCE)
+add_subdirectory(${THIRD_PARTY}/opus ${CMAKE_BINARY_DIR}/opus EXCLUDE_FROM_ALL)
+set_target_properties(opus PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # moonlight-common-c: the streaming and input protocols, built on Mbed TLS.
 set(USE_MBEDTLS ON CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF)
@@ -101,6 +113,7 @@ target_link_libraries(MoonlightCore PRIVATE
   mbedtls
   mbedx509
   mbedcrypto
+  opus
 )
 
 install(TARGETS MoonlightCore)

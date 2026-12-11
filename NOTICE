@@ -10,6 +10,12 @@ Third-party components:
   https://github.com/moonlight-stream/moonlight-common-c
 - Mbed TLS (Apache-2.0 OR GPL-2.0-or-later) — TLS and pairing cryptography.
   https://github.com/Mbed-TLS/mbedtls
+- Opus (BSD-3-Clause), Copyright Xiph.Org, Skype Limited, Octasic,
+  Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark
+  Borgerding, Erik de Castro Lopo, Mozilla, Amazon — decoding 5.1 surround
+  sound.
+  Its license is in third_party/opus/COPYING.
+  https://opus-codec.org
 - Pairing logic ported from moonlight-embedded's libgamestream (GPL-3.0).
   https://github.com/moonlight-stream/moonlight-embedded
 

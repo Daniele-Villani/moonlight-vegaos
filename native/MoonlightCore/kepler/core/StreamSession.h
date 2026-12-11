@@ -17,6 +17,7 @@ namespace moonlight {
 namespace media {
 class DirectVideoRenderer;
 class DirectAudioRenderer;
+struct OpusLayout;
 }  // namespace media
 
 struct StreamConfig {
@@ -27,6 +28,8 @@ struct StreamConfig {
   bool playAudioOnHost = false;
   // Offer HEVC as well as H.264; the host picks HEVC if it can encode it.
   bool allowHevc = false;
+  // Ask for 5.1 sound instead of stereo.
+  bool surround = false;
 };
 
 // Something for the UI: "stage" (connection progress, message = stage
@@ -74,7 +77,7 @@ class StreamSession {
   int onVideoSetup(int videoFormat, int width, int height, int fps);
   void onVideoCleanup();
   int onVideoFrame(void* decodeUnit);
-  int onAudioInit(int sampleRate, int channels, int samplesPerFrame);
+  int onAudioInit(const media::OpusLayout& layout);
   void onAudioCleanup();
   void onAudioPacket(char* data, int size);
   void onStage(const char* name, bool failed, int error);
@@ -101,6 +104,7 @@ class StreamSession {
   std::unique_ptr<media::DirectAudioRenderer> audio_;
   std::vector<std::uint8_t> frame_;  // Video thread only.
 
+  std::atomic<int> audioChannels_{0};  // Set by the audio thread.
   bool hevc_ = false;  // Video thread only: the format the host chose.
   std::uint64_t framesReceived_ = 0;  // Video thread only.
   std::uint64_t framesReceivedAtLastStats_ = 0;

@@ -57,7 +57,14 @@ int videoSubmit(PDECODE_UNIT unit) {
 int audioInit(int, const POPUS_MULTISTREAM_CONFIGURATION config, void*, int) {
   return withActive(
       [&](StreamSession& s) {
-        return s.onAudioInit(config->sampleRate, config->channelCount, config->samplesPerFrame);
+        media::OpusLayout layout;
+        layout.sampleRate = config->sampleRate;
+        layout.channels = config->channelCount;
+        layout.streams = config->streams;
+        layout.coupledStreams = config->coupledStreams;
+        layout.samplesPerFrame = config->samplesPerFrame;
+        std::memcpy(layout.mapping, config->mapping, sizeof(layout.mapping));
+        return s.onAudioInit(layout);
       },
       -1);
 }
@@ -171,7 +178,8 @@ void StreamSession::start() {
     stream.bitrate = config_.bitrateKbps;
     stream.packetSize = 1392;
     stream.streamingRemotely = STREAM_CFG_AUTO;
-    stream.audioConfiguration = AUDIO_CONFIGURATION_STEREO;
+    stream.audioConfiguration =
+        config_.surround ? AUDIO_CONFIGURATION_51_SURROUND : AUDIO_CONFIGURATION_STEREO;
     stream.supportedVideoFormats =
         VIDEO_FORMAT_H264 | (config_.allowHevc ? VIDEO_FORMAT_H265 : 0);
     stream.clientRefreshRateX100 = config_.fps * 100;
@@ -331,19 +339,21 @@ void StreamSession::emitStats() {
   event.values["height"] = config_.height;
   event.values["bitrateKbps"] = config_.bitrateKbps;
   event.values["hevc"] = hevc_ ? 1 : 0;
+  event.values["audioChannels"] = audioChannels_;
   emit(std::move(event));
 }
 
-int StreamSession::onAudioInit(int sampleRate, int channels, int samplesPerFrame) {
+int StreamSession::onAudioInit(const media::OpusLayout& layout) {
   auto renderer = std::make_unique<media::DirectAudioRenderer>(
       [this](const std::string& message) { emit({"log", message, {}}); });
   try {
-    renderer->start(sampleRate, channels, samplesPerFrame);
+    renderer->start(layout);
   } catch (const std::exception& error) {
     emit({"log", std::string("audio failed to start: ") + error.what(), {}});
     return -1;
   }
   audio_ = std::move(renderer);
+  audioChannels_ = layout.channels;
   return 0;
 }
 
