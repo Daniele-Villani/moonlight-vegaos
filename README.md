@@ -1,7 +1,7 @@
 # Moonlight VegaOS
 
 A low-latency [Moonlight](https://moonlight-stream.org) game-streaming client
-for Amazon Fire TV devices running **Vega OS**. Play the games on your PC on
+for Amazon Fire TV devices running **Vega OS**. Play the games from your PC on
 your TV, streamed from [Sunshine](https://github.com/LizardByte/Sunshine).
 
 Video and audio are decoded directly by the TV's hardware decoders, for low
@@ -55,7 +55,8 @@ the TV is in Developer Mode. This takes a few minutes the first time.
    ```
 
    If `vega device list` doesn't show the TV, connect to it by its IP address
-   (shown in *Settings › My Fire TV › About › Network*):
+   (shown in *Settings › Network › (your network's name) › Network Status ›
+   Advanced*):
 
    ```sh
    "$(vega which vda)" connect <TV IP address>:5555
