@@ -16,7 +16,8 @@ delay: about 5 ms to decode a video frame on a Fire TV Stick.
 - H.264 or HEVC video: HEVC gives a sharper picture at the same bitrate
 - Low-latency stereo or 5.1 surround sound
 - Bluetooth headphones, with smooth sound and little added delay
-- One controller (Xbox or PlayStation layout)
+- Up to 4 controllers, each its own player on the PC (Xbox or PlayStation
+  layout)
 - Optional on-screen statistics: frame rate, network delay, decoding time,
   sound layout and delay
 
@@ -77,7 +78,7 @@ The app then appears in the TV's list of apps as **Moonlight VegaOS**.
 3. Choose a game or app to start streaming.
 
 **To end a stream**, press **Back** on the remote, or hold
-**LB + RB + Menu** (L1 + R1 + Options) on the controller. A tip says so at
+**LB + RB + Menu** (L1 + R1 + Options) on any controller. A tip says so at
 the start of every stream. Whether the game also quits on the PC is set in
 **Settings**.
 
@@ -126,8 +127,9 @@ with **5.1** or **Stereo**.
   7.1 sound.
 - Bluetooth headphones add some delay of their own, which the app can't
   remove or show in the statistics.
-- One controller at a time. Tested with an Xbox Wireless Controller;
-  PlayStation controllers should work but are untested.
+- Tested with one Xbox Wireless Controller. Several controllers at once, and
+  PlayStation controllers, should work but are untested. With several
+  controllers, player 1 is the first one used during the stream.
 - The Share button can't be used: Fire TV uses it to open Alexa.
 - Removing the TV from Sunshine's list of paired devices is done in
   Sunshine's web page: **Unpair** in the app only forgets the PC on the TV.
