@@ -67,11 +67,12 @@ class StreamSession {
   void stop(bool quitApp);
 
   // Gamepad state in moonlight-common-c terms (Xbox layout).
-  void sendGamepad(int buttons, std::uint8_t leftTrigger, std::uint8_t rightTrigger,
+  // controller: player number from 0; activeMask: one bit per player in use.
+  void sendGamepad(int controller, int activeMask, int buttons, std::uint8_t leftTrigger, std::uint8_t rightTrigger,
                    std::int16_t leftX, std::int16_t leftY, std::int16_t rightX,
                    std::int16_t rightY);
   // Announces the gamepad, so the host emulates the matching kind.
-  void gamepadArrived(bool playStation);
+  void gamepadArrived(int controller, int activeMask, bool playStation);
 
   // C callbacks from moonlight-common-c, forwarded to the active session.
   int onVideoSetup(int videoFormat, int width, int height, int fps);

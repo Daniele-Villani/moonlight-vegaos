@@ -232,7 +232,7 @@ export const SettingsScreen = ({onBack}: Props) => {
           <Text style={styles.about}>Moonlight VegaOS 0.3.0</Text>
           <Text style={styles.aboutMuted}>
             Free software under the GNU GPL version 3. Built on
-            moonlight-common-c and Mbed TLS.
+            moonlight-common-c, Mbed TLS and Opus.
           </Text>
           <Text style={styles.aboutMuted}>
             To end a stream: press Back on the remote, or hold LB + RB + Menu

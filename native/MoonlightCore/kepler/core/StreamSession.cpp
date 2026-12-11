@@ -248,20 +248,28 @@ void StreamSession::stop(bool quitApp) {
   }
 }
 
-void StreamSession::sendGamepad(int buttons, std::uint8_t leftTrigger, std::uint8_t rightTrigger,
+void StreamSession::sendGamepad(int controller, int activeMask, int buttons,
+                                std::uint8_t leftTrigger, std::uint8_t rightTrigger,
                                 std::int16_t leftX, std::int16_t leftY, std::int16_t rightX,
                                 std::int16_t rightY) {
   if (!connected_) return;
-  LiSendMultiControllerEvent(0, 0x1, buttons, leftTrigger, rightTrigger, leftX, leftY, rightX,
+  LiSendMultiControllerEvent(static_cast<short>(controller), static_cast<short>(activeMask),
+                             buttons, leftTrigger, rightTrigger, leftX, leftY, rightX,
                              rightY);
 }
 
-void StreamSession::gamepadArrived(bool playStation) {
+void StreamSession::gamepadArrived(int controller, int activeMask, bool playStation) {
   if (!connected_) return;
   const std::uint32_t buttons = A_FLAG | B_FLAG | X_FLAG | Y_FLAG | UP_FLAG | DOWN_FLAG |
                                 LEFT_FLAG | RIGHT_FLAG | LB_FLAG | RB_FLAG | PLAY_FLAG |
                                 BACK_FLAG | LS_CLK_FLAG | RS_CLK_FLAG | SPECIAL_FLAG;
-  LiSendControllerArrivalEvent(0, 0x1, playStation ? LI_CTYPE_PS : LI_CTYPE_XBOX, buttons,
+  emit({"log",
+        "controller " + std::to_string(controller + 1) + " connected (" +
+            (playStation ? "PlayStation" : "Xbox") + " layout)",
+        {}});
+  LiSendControllerArrivalEvent(static_cast<std::uint8_t>(controller),
+                               static_cast<std::uint16_t>(activeMask),
+                               playStation ? LI_CTYPE_PS : LI_CTYPE_XBOX, buttons,
                                LI_CCAP_ANALOG_TRIGGERS);
 }
 

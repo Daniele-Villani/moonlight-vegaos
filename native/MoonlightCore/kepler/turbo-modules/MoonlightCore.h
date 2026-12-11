@@ -40,9 +40,10 @@ class MoonlightCore : public tm::KeplerTurboModule {
                           double height, double fps, double bitrateKbps, bool playAudioOnHost, bool allowHevc,
                           bool requireHevc, bool surround);
   tm::Promise stopStream(bool quitApp);
-  void sendGamepad(double buttons, double leftTrigger, double rightTrigger, double leftX,
-                   double leftY, double rightX, double rightY);
-  void gamepadArrived(bool playStation);
+  void sendGamepad(double controller, double activeMask, double buttons, double leftTrigger,
+                   double rightTrigger, double leftX, double leftY, double rightX,
+                   double rightY);
+  void gamepadArrived(double controller, double activeMask, bool playStation);
 
  private:
   struct Shared;

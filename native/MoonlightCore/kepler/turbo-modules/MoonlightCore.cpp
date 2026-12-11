@@ -285,8 +285,9 @@ tm::Promise MoonlightCore::stopStream(bool quitApp) {
   });
 }
 
-void MoonlightCore::sendGamepad(double buttons, double leftTrigger, double rightTrigger,
-                                double leftX, double leftY, double rightX, double rightY) {
+void MoonlightCore::sendGamepad(double controller, double activeMask, double buttons,
+                                double leftTrigger, double rightTrigger, double leftX, double leftY,
+                                double rightX, double rightY) {
   // Called for every controller change; must not wait on a lock held for
   // seconds by startStream.
   std::shared_ptr<StreamSession> session;
@@ -296,18 +297,22 @@ void MoonlightCore::sendGamepad(double buttons, double leftTrigger, double right
     session = shared_->session;
   }
   if (!session) return;
-  session->sendGamepad(static_cast<int>(buttons), toTrigger(leftTrigger), toTrigger(rightTrigger),
+  session->sendGamepad(static_cast<int>(controller), static_cast<int>(activeMask),
+                       static_cast<int>(buttons), toTrigger(leftTrigger), toTrigger(rightTrigger),
                        toStick(leftX), toStick(leftY), toStick(rightX), toStick(rightY));
 }
 
-void MoonlightCore::gamepadArrived(bool playStation) {
+void MoonlightCore::gamepadArrived(double controller, double activeMask, bool playStation) {
   std::shared_ptr<StreamSession> session;
   {
     std::unique_lock<std::mutex> lock(shared_->streamMutex, std::try_to_lock);
     if (!lock.owns_lock()) return;
     session = shared_->session;
   }
-  if (session) session->gamepadArrived(playStation);
+  if (session) {
+    session->gamepadArrived(static_cast<int>(controller), static_cast<int>(activeMask),
+                            playStation);
+  }
 }
 
 }  // namespace moonlight

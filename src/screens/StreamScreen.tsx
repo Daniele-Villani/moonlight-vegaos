@@ -170,7 +170,7 @@ const ExitTip = ({onDone}: {onDone: () => void}) => {
     <View style={styles.exitTip} pointerEvents="none">
       <Text style={styles.exitTipText}>
         To end the stream, press Back on the remote or hold LB + RB + Menu on
-        the controller
+        a controller
       </Text>
     </View>
   );

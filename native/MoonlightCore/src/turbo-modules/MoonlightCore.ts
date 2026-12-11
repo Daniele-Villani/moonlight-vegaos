@@ -72,7 +72,10 @@ export interface MoonlightCore extends KeplerTurboModule {
     surround: boolean,
   ): Promise<void>;
   stopStream(quitApp: boolean): Promise<void>;
+  /** controller: player number from 0; activeMask: one bit per player in use. */
   sendGamepad(
+    controller: number,
+    activeMask: number,
     buttons: number,
     leftTrigger: number,
     rightTrigger: number,
@@ -81,7 +84,7 @@ export interface MoonlightCore extends KeplerTurboModule {
     rightX: number,
     rightY: number,
   ): void;
-  gamepadArrived(playStation: boolean): void;
+  gamepadArrived(controller: number, activeMask: number, playStation: boolean): void;
 }
 
 export default TurboModuleRegistry.getEnforcing<MoonlightCore>('MoonlightCore');
