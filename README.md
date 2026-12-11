@@ -1,9 +1,128 @@
 # Moonlight VegaOS
 
 A low-latency [Moonlight](https://moonlight-stream.org) game-streaming client
-for Amazon Fire TV devices running Vega OS. Stream games from a PC running
-[Sunshine](https://github.com/LizardByte/Sunshine) to your TV.
+for Amazon Fire TV devices running **Vega OS**. Play the games on your PC on
+your TV, streamed from [Sunshine](https://github.com/LizardByte/Sunshine).
 
-> Work in progress: this is a rewrite. A first release will follow.
+Video and audio are decoded directly by the TV's hardware decoders, for low
+delay: about 5 ms to decode a video frame on a Fire TV Stick.
 
-Licensed under GPL-3.0. See [NOTICE](NOTICE) for credits.
+## Features
+
+- Finds PCs running Sunshine on your network, or add one by its IP address
+- Pairing with a PIN
+- Your PC's games and apps, with their cover art
+- 720p, 1080p and (experimental) 4K, at 30 or 60 fps, with an adjustable bitrate
+- Low-latency stereo sound
+- One controller (Xbox or PlayStation layout)
+- Optional on-screen statistics: frame rate, network delay, decoding time,
+  audio delay
+
+## Requirements
+
+- A Fire TV device running Vega OS 1.2 or later
+- A PC running [Sunshine](https://github.com/LizardByte/Sunshine), on the same
+  network as the TV, with **H.264** encoding (the default)
+- To install the app: a free
+  [Amazon Developer account](https://developer.amazon.com) and a Mac or Linux
+  computer (Windows isn't supported by Amazon's tools)
+
+## Installing
+
+Vega OS can't install apps from a file directly, unlike older Fire TV models.
+Apps outside the Appstore are installed with Amazon's developer tools, once
+the TV is in Developer Mode. This takes a few minutes the first time.
+
+1. **Install Amazon's Vega tools** on your computer, following
+   [Getting started with Vega OS development](https://developer.amazon.com/apps-and-games/blogs/2026/07/guide-to-building-for-fire-tv-on-vega-os).
+2. **Turn on Developer Mode on the TV**, following Amazon's
+   [Enable Developer Mode](https://developer.amazon.com/docs/vega/2.0/developer-mode)
+   guide. In short: on the TV, open *Settings › My Fire TV › About* and press
+   the centre button of the remote seven times. Then open
+   *Settings › My Fire TV › Developer Options › Developer Mode* and note the
+   code shown. On the computer, run `vega devmode login`, then
+   `vega devmode enable-device --code <the code>`. The TV restarts.
+3. **Download the app** from the
+   [latest release](../../releases/latest): `moonlight-vegaos_armv7.vpkg` for
+   Fire TV sticks and most Fire TV devices, `moonlight-vegaos_aarch64.vpkg`
+   for 64-bit devices. If unsure, `vega device info` shows the device's
+   architecture.
+4. **Install it.** Connect to the TV and install the package:
+
+   ```sh
+   vega device list
+   vega device install-app --packagePath moonlight-vegaos_armv7.vpkg
+   ```
+
+   If `vega device list` doesn't show the TV, connect to it by its IP address
+   (shown in *Settings › My Fire TV › About › Network*):
+
+   ```sh
+   "$(vega which vda)" connect <TV IP address>:5555
+   ```
+
+The app then appears in the TV's list of apps as **Moonlight VegaOS**.
+
+## Using it
+
+1. Start Sunshine on the PC. Open the app on the TV: it looks for PCs on the
+   network. If yours doesn't appear, choose **Add PC** and type its IP
+   address.
+2. Select the PC. The first time, the app shows a 4-digit PIN: open
+   Sunshine's web page on the PC (`https://localhost:47990`), go to **PIN**,
+   and enter it.
+3. Choose a game or app to start streaming.
+
+**To end a stream**, press **Back** on the remote, or hold
+**LB + RB + Menu** (L1 + R1 + Options) on the controller. A tip says so at
+the start of every stream. Whether the game also quits on the PC is set in
+**Settings**.
+
+## Settings
+
+| Setting | |
+| --- | --- |
+| Resolution | 720p, 1080p, or 4K (experimental; offered only if the device's decoder can play it) |
+| Frame rate | 30 or 60 fps |
+| Bitrate | Auto, or 5 to 80 Mbps. Lower it if the picture stutters |
+| Show stream statistics | Frame rate, network delay, decoding time and audio delay |
+| Quit the game on the PC when the stream ends | On by default |
+| Also play sound on the PC | Off by default |
+
+## Known limits
+
+- H.264 only: no HEVC, AV1 or HDR yet.
+- Stereo sound only.
+- One controller at a time. Tested with an Xbox Wireless Controller;
+  PlayStation controllers should work but are untested.
+- The Share button can't be used: Fire TV uses it to open Alexa.
+- Removing the TV from Sunshine's list of paired devices is done in
+  Sunshine's web page: **Unpair** in the app only forgets the PC on the TV.
+
+## Building from source
+
+You need the Vega SDK and CLI (see *Installing*, step 1) and Node.js.
+
+```sh
+git clone --recurse-submodules https://github.com/Daniele-Villani/moonlight-vegaos.git
+cd moonlight-vegaos
+npm install
+npm run build:release
+```
+
+The packages are written to `build/<architecture>-release/`. Use release
+builds for playing: debug builds are much slower and add noticeable input lag.
+
+The native streaming core (`native/MoonlightCore`) is a C++ module built on
+[moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c)
+and [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) (both included as
+submodules in `third_party/`). The app around it is React Native for Vega.
+
+## License
+
+Moonlight VegaOS is free software, licensed under the
+[GNU General Public License version 3](LICENSE). See [NOTICE](NOTICE) for
+credits and third-party components.
+
+Moonlight VegaOS is not affiliated with Amazon, NVIDIA, LizardByte or the
+Moonlight project.
