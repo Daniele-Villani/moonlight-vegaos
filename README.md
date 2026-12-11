@@ -13,6 +13,7 @@ delay: about 5 ms to decode a video frame on a Fire TV Stick.
 - Pairing with a PIN
 - Your PC's games and apps, with their cover art
 - 720p, 1080p and (experimental) 4K, at 30 or 60 fps, with an adjustable bitrate
+- H.264 or HEVC video: HEVC gives a sharper picture at the same bitrate
 - Low-latency stereo sound
 - One controller (Xbox or PlayStation layout)
 - Optional on-screen statistics: frame rate, network delay, decoding time,
@@ -22,7 +23,7 @@ delay: about 5 ms to decode a video frame on a Fire TV Stick.
 
 - A Fire TV device running Vega OS 1.2 or later
 - A PC running [Sunshine](https://github.com/LizardByte/Sunshine), on the same
-  network as the TV, with **H.264** encoding (the default)
+  network as the TV
 - To install the app: a free
   [Amazon Developer account](https://developer.amazon.com) and a Mac or Linux
   computer (Windows isn't supported by Amazon's tools)
@@ -79,12 +80,27 @@ The app then appears in the TV's list of apps as **Moonlight VegaOS**.
 the start of every stream. Whether the game also quits on the PC is set in
 **Settings**.
 
+## Using HEVC
+
+HEVC gives a sharper picture than H.264 at the same bitrate. The app uses
+it automatically when both sides support it:
+
+- **The TV:** in the app's **Settings**, **Video format** can be set to
+  **Automatic** only if the TV can play HEVC.
+- **The PC:** in Sunshine's web page, go to
+  **Configuration › Advanced › HEVC Support**, choose the automatic
+  (recommended) option, then **Save** and **Apply**.
+
+To check, turn on **Show stream statistics**: the **Video** line ends in
+**HEVC** or **H.264**.
+
 ## Settings
 
 | Setting | |
 | --- | --- |
 | Resolution | 720p, 1080p, or 4K (experimental; offered only if the device's decoder can play it) |
 | Frame rate | 30 or 60 fps |
+| Video format | Automatic (HEVC when the PC and the TV both support it, otherwise H.264) or H.264 only |
 | Bitrate | Auto, or 5 to 80 Mbps. Lower it if the picture stutters |
 | Show stream statistics | Frame rate, network delay, decoding time and audio delay |
 | Quit the game on the PC when the stream ends | On by default |
@@ -92,7 +108,7 @@ the start of every stream. Whether the game also quits on the PC is set in
 
 ## Known limits
 
-- H.264 only: no HEVC, AV1 or HDR yet.
+- No AV1 or HDR yet.
 - Stereo sound only.
 - One controller at a time. Tested with an Xbox Wireless Controller;
   PlayStation controllers should work but are untested.
