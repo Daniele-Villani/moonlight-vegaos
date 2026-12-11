@@ -14,10 +14,11 @@ delay: about 5 ms to decode a video frame on a Fire TV Stick.
 - Your PC's games and apps, with their cover art
 - 720p, 1080p and (experimental) 4K, at 30 or 60 fps, with an adjustable bitrate
 - H.264 or HEVC video: HEVC gives a sharper picture at the same bitrate
-- Low-latency stereo sound
+- Low-latency stereo or 5.1 surround sound
+- Bluetooth headphones, with smooth sound and little added delay
 - One controller (Xbox or PlayStation layout)
 - Optional on-screen statistics: frame rate, network delay, decoding time,
-  audio delay
+  sound layout and delay
 
 ## Requirements
 
@@ -94,6 +95,17 @@ it automatically when both sides support it:
 To check, turn on **Show stream statistics**: the **Video** line ends in
 **HEVC** or **H.264**.
 
+## Using 5.1 surround sound
+
+If your TV is connected to a surround sound system, in the app's
+**Settings** set **Sound** to **5.1 surround**. Nothing needs changing on
+the PC: Sunshine sends 5.1 when the app asks for it. With the TV's own
+speakers or a stereo soundbar, the TV mixes the 5.1 sound down. The option
+is offered only if the TV's audio output accepts 5.1.
+
+To check, turn on **Show stream statistics**: the **Sound** line starts
+with **5.1** or **Stereo**.
+
 ## Settings
 
 | Setting | |
@@ -101,15 +113,19 @@ To check, turn on **Show stream statistics**: the **Video** line ends in
 | Resolution | 720p, 1080p, or 4K (experimental; offered only if the device's decoder can play it) |
 | Frame rate | 30 or 60 fps |
 | Video format | Automatic (HEVC when the PC and the TV both support it, otherwise H.264) or H.264 only |
+| Sound | Stereo, or 5.1 surround (offered only if the TV's audio output accepts it) |
 | Bitrate | Auto, or 5 to 80 Mbps. Lower it if the picture stutters |
-| Show stream statistics | Frame rate, network delay, decoding time and audio delay |
+| Show stream statistics | Frame rate, network delay, decoding time, sound layout and delay |
 | Quit the game on the PC when the stream ends | On by default |
 | Also play sound on the PC | Off by default |
 
 ## Known limits
 
 - No AV1 or HDR yet.
-- Stereo sound only.
+- 5.1 surround hasn't been tested on a real surround speaker system yet. No
+  7.1 sound.
+- Bluetooth headphones add some delay of their own, which the app can't
+  remove or show in the statistics.
 - One controller at a time. Tested with an Xbox Wireless Controller;
   PlayStation controllers should work but are untested.
 - The Share button can't be used: Fire TV uses it to open Alexa.
@@ -131,9 +147,10 @@ The packages are written to `build/<architecture>-release/`. Use release
 builds for playing: debug builds are much slower and add noticeable input lag.
 
 The native streaming core (`native/MoonlightCore`) is a C++ module built on
-[moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c)
-and [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) (both included as
-submodules in `third_party/`). The app around it is React Native for Vega.
+[moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c),
+[Mbed TLS](https://github.com/Mbed-TLS/mbedtls) and
+[Opus](https://opus-codec.org) (all included as submodules in
+`third_party/`). The app around it is React Native for Vega.
 
 ## License
 
