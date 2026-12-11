@@ -11,6 +11,7 @@ delay: about 5 ms to decode a video frame on a Fire TV Stick.
 
 - Finds PCs running Sunshine on your network, or add one by its IP address
 - Pairing with a PIN
+- Wake-on-LAN: wakes a sleeping or turned-off PC from the TV
 - Your PC's games and apps, with their cover art
 - 720p, 1080p and (experimental) 4K, at 30 or 60 fps, with an adjustable bitrate
 - H.264 or HEVC video: HEVC gives a sharper picture at the same bitrate
@@ -81,6 +82,18 @@ The app then appears in the TV's list of apps as **Moonlight VegaOS**.
 **LB + RB + Menu** (L1 + R1 + Options) on any controller. A tip says so at
 the start of every stream. Whether the game also quits on the PC is set in
 **Settings**.
+
+## Waking up your PC
+
+The app can wake a PC that is asleep or turned off (Wake-on-LAN). It learns
+how once it has seen the PC on and paired. After that, if the PC is offline,
+its card says **Offline · select to wake**: select it, and the card shows
+**Waking up…** until the PC and Sunshine have started (up to two minutes).
+
+Wake-on-LAN has to be allowed on the PC: turn it on in the PC's BIOS/UEFI
+settings, and in Windows in the network adapter's properties (**Power
+Management** and **Advanced › Wake on Magic Packet**). It works most
+reliably when the PC is connected to the router by cable.
 
 ## Using HEVC
 
