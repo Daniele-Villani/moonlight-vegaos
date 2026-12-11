@@ -22,8 +22,10 @@ import {useAppState} from '../state/AppState';
 import {
   automaticBitrateMbps,
   BITRATE_CHOICES_MBPS,
+  canPlay,
   type FrameRate,
   type Resolution,
+  type VideoFormat,
 } from '../state/settings';
 import {colors, radius, space, type, s} from '../theme';
 
@@ -42,11 +44,24 @@ export const SettingsScreen = ({onBack}: Props) => {
   const bitrateCount = BITRATE_CHOICES_MBPS.length + 1;
 
   // Asked of this device's decoder, so each Fire TV offers what it can play.
+  const canDecode = (
+    codec: 'h264' | 'hevc',
+    w: number,
+    h: number,
+    fps: number,
+  ) => core.canDecodeVideo(codec, w, h, fps);
+  const play4k = (videoFormat: VideoFormat, fps: FrameRate) =>
+    canPlay({videoFormat}, canDecode, '4k', fps);
   const can4k = useMemo(
     () => ({
-      30: core.canDecodeVideo('h264', 3840, 2160, 30),
-      60: core.canDecodeVideo('h264', 3840, 2160, 60),
+      30: play4k(settings.videoFormat, 30),
+      60: play4k(settings.videoFormat, 60),
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [settings.videoFormat],
+  );
+  const hevcOnThisDevice = useMemo(
+    () => core.canDecodeVideo('hevc', 1920, 1080, 60),
     [],
   );
   const screen = Dimensions.get('screen');
@@ -56,7 +71,15 @@ export const SettingsScreen = ({onBack}: Props) => {
   const automatic = automaticBitrateMbps(settings.resolution, settings.fps);
 
   let resolutionNote: string | undefined;
-  if (!can4k[30] && !can4k[60]) {
+  if (
+    !can4k[30] &&
+    !can4k[60] &&
+    settings.videoFormat === 'h264' &&
+    (play4k('auto', 30) || play4k('auto', 60))
+  ) {
+    resolutionNote =
+      '4K needs HEVC on this device: set Video format to Automatic to use it.';
+  } else if (!can4k[30] && !can4k[60]) {
     resolutionNote =
       "4K isn't available: this device's video decoder can't play a 4K stream.";
   } else if (!fourKAvailable) {
@@ -111,6 +134,33 @@ export const SettingsScreen = ({onBack}: Props) => {
                     fps: value,
                     // Keep the choice valid if 4K isn't decodable at this rate.
                     ...(settings.resolution === '4k' && !can4k[value]
+                      ? {resolution: '1080p' as Resolution}
+                      : {}),
+                  })
+                }
+              />
+            ))}
+          </Row>
+          <Row
+            label="Video format"
+            note={
+              hevcOnThisDevice
+                ? 'Automatic uses HEVC when the PC offers it: a sharper picture at the same bitrate. Sunshine sets this under Configuration › Advanced › HEVC Support.'
+                : "This device can't play HEVC, so H.264 is always used."
+            }>
+            {(['auto', 'h264'] as VideoFormat[]).map((value, index) => (
+              <Choice
+                key={value}
+                links={inRow(index, 2)}
+                label={value === 'auto' ? 'Automatic' : 'H.264 only'}
+                selected={settings.videoFormat === value}
+                disabled={value === 'auto' && !hevcOnThisDevice}
+                onPress={() =>
+                  updateSettings({
+                    videoFormat: value,
+                    // 4K may only be playable in HEVC on this device.
+                    ...(settings.resolution === '4k' &&
+                    !play4k(value, settings.fps)
                       ? {resolution: '1080p' as Resolution}
                       : {}),
                   })

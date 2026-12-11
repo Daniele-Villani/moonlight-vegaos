@@ -159,7 +159,7 @@ DirectVideoRenderer::DirectVideoRenderer(Logger logger)
 DirectVideoRenderer::~DirectVideoRenderer() { stop(); }
 
 void DirectVideoRenderer::start(
-    std::int64_t windowHandle, int width, int height, int fps) {
+    std::int64_t windowHandle, bool hevc, int width, int height, int fps) {
   auto state = std::make_shared<State>();
   auto process = apmf::GetProcessObject();
 
@@ -181,9 +181,10 @@ void DirectVideoRenderer::start(
   auto descriptors = process->getComponent("/com.amazon.kepler.media_descriptor")
                          .QueryInterface<kmd::IMediaDescriptorFactory>();
   auto config = descriptors->createMediaConfigForVideoDecoder();
-  // "video/h264": the decoder refuses to initialise with "video/avc".
+  // "video/h264", not "video/avc": the decoder refuses to initialise with
+  // "video/avc".
   config.QueryInterface<kmd::IMediaFormat>()->setMime(
-      kmd::CodecMimeType::MIME_H264);
+      hevc ? kmd::CodecMimeType::MIME_HEVC : kmd::CodecMimeType::MIME_H264);
   auto format = config.QueryInterface<kmd::IVideoFormat>();
   format->setResolution(kmd::Resolution{width, height});
   format->setFrameRate(static_cast<float>(fps));
@@ -202,7 +203,8 @@ void DirectVideoRenderer::start(
 
   // The decoder doesn't allocate its input: like Amazon's player
   // (MediaTransformWrapper::addGraphicsBuffers), hand it graphics buffers
-  // tagged as H.264 that this side fills with compressed frames.
+  // tagged with the codec, that this side fills with compressed frames.
+  const auto bufferMime = hevc ? kg::BufferMime::HEVC : kg::BufferMime::H264;
   auto usage = apmf::MakeBuilderFor<kg::BufferUsage>()
                    ->scanOut(false)
                    ->gpuWrite(false)
@@ -229,10 +231,10 @@ void DirectVideoRenderer::start(
   for (const auto& format : formats) {
     try {
       inputBuffers.push_back(graphics->createGraphicsBuffer(
-          width, height, format, kg::BufferMime::H264, usage));
+          width, height, format, bufferMime, usage));
       for (int i = 1; i < kInputBuffers; ++i) {
         inputBuffers.push_back(graphics->createGraphicsBuffer(
-            width, height, format, kg::BufferMime::H264, usage));
+            width, height, format, bufferMime, usage));
       }
       auto planes = inputBuffers.front()->getBuffers();
       logger_("decoder input: " + std::to_string(inputBuffers.size()) + " x " +

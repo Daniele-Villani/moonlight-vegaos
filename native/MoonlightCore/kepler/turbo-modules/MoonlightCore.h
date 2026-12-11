@@ -35,7 +35,8 @@ class MoonlightCore : public tm::KeplerTurboModule {
   void setVideoSurface(std::string handle);
   void setStreamListener(tm::Callback listener);
   tm::Promise startStream(std::string address, double port, double appId, double width,
-                          double height, double fps, double bitrateKbps, bool playAudioOnHost);
+                          double height, double fps, double bitrateKbps, bool playAudioOnHost, bool allowHevc,
+                          bool requireHevc);
   tm::Promise stopStream(bool quitApp);
   void sendGamepad(double buttons, double leftTrigger, double rightTrigger, double leftX,
                    double leftY, double rightX, double rightY);

@@ -1,9 +1,13 @@
 export type Resolution = '720p' | '1080p' | '4k';
 export type FrameRate = 30 | 60;
+/** 'auto': HEVC when the PC and this device both support it, else H.264. */
+export type VideoFormat = 'auto' | 'h264';
+export type Codec = 'h264' | 'hevc';
 
 export interface Settings {
   resolution: Resolution;
   fps: FrameRate;
+  videoFormat: VideoFormat;
   /** null = automatic for the resolution and frame rate. */
   bitrateMbps: number | null;
   showStats: boolean;
@@ -14,6 +18,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   resolution: '1080p',
   fps: 60,
+  videoFormat: 'auto',
   bitrateMbps: null,
   showStats: false,
   quitAppOnExit: true,
@@ -62,6 +67,9 @@ export const parseSettings = (json: string | null): Settings => {
     settings.resolution = raw.resolution;
   }
   if (raw.fps === 30 || raw.fps === 60) settings.fps = raw.fps;
+  if (raw.videoFormat === 'auto' || raw.videoFormat === 'h264') {
+    settings.videoFormat = raw.videoFormat;
+  }
   if (
     raw.bitrateMbps === null ||
     (typeof raw.bitrateMbps === 'number' &&
@@ -75,22 +83,50 @@ export const parseSettings = (json: string | null): Settings => {
   return settings;
 };
 
+type CanDecode = (
+  codec: Codec,
+  width: number,
+  height: number,
+  fps: number,
+) => boolean;
+
+/** Whether this device can play a resolution in a format the settings allow. */
+export const canPlay = (
+  settings: Pick<Settings, 'videoFormat'>,
+  canDecode: CanDecode,
+  resolution: Resolution,
+  fps: number,
+) => {
+  const {width, height} = RESOLUTIONS[resolution];
+  return (
+    canDecode('h264', width, height, fps) ||
+    (settings.videoFormat === 'auto' && canDecode('hevc', width, height, fps))
+  );
+};
+
 /**
  * The stream to request: falls back from 4K when this device can't decode
- * it (settings may come from before a change of device).
+ * it (settings may come from before a change of device). HEVC is offered
+ * when allowed and decodable, and required when H.264 can't be played at
+ * that size: the PC then has to provide HEVC.
  */
-export const streamMode = (
-  settings: Settings,
-  canDecode: (width: number, height: number, fps: number) => boolean,
-) => {
+export const streamMode = (settings: Settings, canDecode: CanDecode) => {
   let resolution = settings.resolution;
-  if (resolution === '4k' && !canDecode(3840, 2160, settings.fps))
+  if (
+    resolution === '4k' &&
+    !canPlay(settings, canDecode, resolution, settings.fps)
+  )
     resolution = '1080p';
   const {width, height} = RESOLUTIONS[resolution];
+  const allowHevc =
+    settings.videoFormat === 'auto' &&
+    canDecode('hevc', width, height, settings.fps);
   return {
     width,
     height,
     fps: settings.fps,
+    allowHevc,
+    requireHevc: allowHevc && !canDecode('h264', width, height, settings.fps),
     bitrateKbps:
       (settings.bitrateMbps ?? automaticBitrateMbps(resolution, settings.fps)) *
       1000,

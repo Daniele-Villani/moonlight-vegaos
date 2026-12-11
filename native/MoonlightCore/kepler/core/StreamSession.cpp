@@ -172,7 +172,8 @@ void StreamSession::start() {
     stream.packetSize = 1392;
     stream.streamingRemotely = STREAM_CFG_AUTO;
     stream.audioConfiguration = AUDIO_CONFIGURATION_STEREO;
-    stream.supportedVideoFormats = VIDEO_FORMAT_H264;
+    stream.supportedVideoFormats =
+        VIDEO_FORMAT_H264 | (config_.allowHevc ? VIDEO_FORMAT_H265 : 0);
     stream.clientRefreshRateX100 = config_.fps * 100;
     stream.colorSpace = COLORSPACE_REC_709;
     stream.colorRange = COLOR_RANGE_LIMITED;
@@ -257,7 +258,8 @@ void StreamSession::gamepadArrived(bool playStation) {
 }
 
 int StreamSession::onVideoSetup(int videoFormat, int width, int height, int fps) {
-  if (!(videoFormat & VIDEO_FORMAT_MASK_H264)) {
+  const bool hevc = (videoFormat & VIDEO_FORMAT_MASK_H265) != 0;
+  if (!hevc && !(videoFormat & VIDEO_FORMAT_MASK_H264)) {
     emit({"log", "the host chose a video format this app cannot play", {}});
     return -1;
   }
@@ -269,12 +271,14 @@ int StreamSession::onVideoSetup(int videoFormat, int width, int height, int fps)
   auto renderer = std::make_unique<media::DirectVideoRenderer>(
       [this](const std::string& message) { emit({"log", message, {}}); });
   try {
-    renderer->start(surface, width, height, fps);
+    renderer->start(surface, hevc, width, height, fps);
   } catch (const std::exception& error) {
     emit({"log", std::string("video decoder failed to start: ") + error.what(), {}});
     return -1;
   }
   video_ = std::move(renderer);
+  hevc_ = hevc;
+  emit({"log", std::string("video format: ") + (hevc ? "HEVC" : "H.264"), {}});
   framesReceived_ = 0;
   framesReceivedAtLastStats_ = 0;
   lastStats_ = std::chrono::steady_clock::now();
@@ -326,6 +330,7 @@ void StreamSession::emitStats() {
   event.values["width"] = config_.width;
   event.values["height"] = config_.height;
   event.values["bitrateKbps"] = config_.bitrateKbps;
+  event.values["hevc"] = hevc_ ? 1 : 0;
   emit(std::move(event));
 }
 

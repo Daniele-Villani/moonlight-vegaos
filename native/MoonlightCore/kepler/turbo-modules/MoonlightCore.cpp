@@ -7,6 +7,8 @@
 #include "core/Pairing.h"
 #include "core/StreamSession.h"
 
+#include <Limelight.h>
+
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
@@ -228,10 +230,12 @@ void MoonlightCore::setStreamListener(tm::Callback listener) {
 
 tm::Promise MoonlightCore::startStream(std::string address, double port, double appId,
                                        double width, double height, double fps,
-                                       double bitrateKbps, bool playAudioOnHost) {
+                                       double bitrateKbps, bool playAudioOnHost,
+                                       bool allowHevc, bool requireHevc) {
   auto shared = shared_;
   return inBackground([shared, address = std::move(address), port, appId, width, height, fps,
-                       bitrateKbps, playAudioOnHost](tm::Promise& promise) {
+                       bitrateKbps, playAudioOnHost, allowHevc,
+                       requireHevc](tm::Promise& promise) {
     std::lock_guard<std::mutex> lock(shared->streamMutex);
     if (shared->session) {
       shared->session->stop(false);
@@ -240,12 +244,18 @@ tm::Promise MoonlightCore::startStream(std::string address, double port, double 
     HostApi api(address, toPort(port));
     auto host = api.serverInfo();
     if (!host.paired) throw std::runtime_error("not paired with " + host.name);
+    if (requireHevc && !(host.codecModeSupport & SCM_HEVC)) {
+      throw std::runtime_error(
+          "This device can only play this resolution in HEVC, but " + host.name +
+          " doesn't offer HEVC. Turn on HEVC in Sunshine, or choose a lower resolution.");
+    }
     StreamConfig config;
     config.width = static_cast<int>(width);
     config.height = static_cast<int>(height);
     config.fps = static_cast<int>(fps);
     config.bitrateKbps = static_cast<int>(bitrateKbps);
     config.playAudioOnHost = playAudioOnHost;
+    config.allowHevc = allowHevc;
     std::weak_ptr<Shared> weak = shared;
     auto session = std::make_shared<StreamSession>(
         std::move(host), static_cast<int>(appId), config, [weak](const StreamEvent& event) {

@@ -96,8 +96,8 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
       core.setVideoSurface(handle);
       if (startedStream.current) return;
       startedStream.current = true;
-      const mode = streamMode(settings, (w, h, fps) =>
-        core.canDecodeVideo('h264', w, h, fps),
+      const mode = streamMode(settings, (codec, w, h, fps) =>
+        core.canDecodeVideo(codec, w, h, fps),
       );
       core
         .startStream(
@@ -109,6 +109,8 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
           mode.fps,
           mode.bitrateKbps,
           settings.playAudioOnPc,
+          mode.allowHevc,
+          mode.requireHevc,
         )
         .catch((e) => leave(errorText(e), false));
     },
@@ -186,7 +188,7 @@ const StatsOverlay = ({stats}: {stats: Stats}) => {
         'Video',
         `${stats.width}×${stats.height} · ${(stats.bitrateKbps / 1000).toFixed(
           0,
-        )} Mbps`,
+        )} Mbps · ${stats.hevc ? 'HEVC' : 'H.264'}`,
       )}
       {line('Frame rate', `${(stats.receivedFps ?? 0).toFixed(0)} fps`)}
       {line('Network', ms(stats.networkMs))}

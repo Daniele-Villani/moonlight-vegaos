@@ -13,7 +13,13 @@ describe('settings', () => {
 
   it('keeps valid stored values and drops invalid ones', () => {
     const parsed = parseSettings(
-      JSON.stringify({resolution: '4k', fps: 45, bitrateMbps: 30, showStats: true, quitAppOnExit: 'yes'}),
+      JSON.stringify({
+        resolution: '4k',
+        fps: 45,
+        bitrateMbps: 30,
+        showStats: true,
+        quitAppOnExit: 'yes',
+      }),
     );
     expect(parsed.resolution).toBe('4k');
     expect(parsed.fps).toBe(DEFAULT_SETTINGS.fps);
@@ -23,7 +29,9 @@ describe('settings', () => {
   });
 
   it('rejects bitrates that are not offered', () => {
-    expect(parseSettings(JSON.stringify({bitrateMbps: 7})).bitrateMbps).toBeNull();
+    expect(
+      parseSettings(JSON.stringify({bitrateMbps: 7})).bitrateMbps,
+    ).toBeNull();
   });
 
   it('picks automatic bitrates by resolution and frame rate', () => {
@@ -33,22 +41,71 @@ describe('settings', () => {
   });
 
   it('requests 4K only when the decoder supports it', () => {
-    const settings = {...DEFAULT_SETTINGS, resolution: '4k' as const, fps: 60 as const};
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      resolution: '4k' as const,
+      fps: 60 as const,
+    };
     expect(streamMode(settings, () => true)).toEqual({
       width: 3840,
       height: 2160,
       fps: 60,
+      allowHevc: true,
+      requireHevc: false,
       bitrateKbps: 80000,
     });
     expect(streamMode(settings, () => false)).toEqual({
       width: 1920,
       height: 1080,
       fps: 60,
+      allowHevc: false,
+      requireHevc: false,
       bitrateKbps: 20000,
     });
   });
 
+  it('offers HEVC only when allowed and decodable', () => {
+    const hevcEverywhere = () => true;
+    const h264Only = (codec: string) => codec === 'h264';
+    expect(streamMode(DEFAULT_SETTINGS, hevcEverywhere).allowHevc).toBe(true);
+    expect(streamMode(DEFAULT_SETTINGS, h264Only).allowHevc).toBe(false);
+    expect(
+      streamMode({...DEFAULT_SETTINGS, videoFormat: 'h264'}, hevcEverywhere)
+        .allowHevc,
+    ).toBe(false);
+  });
+
+  it('plays 4K in HEVC when H.264 cannot', () => {
+    // A decoder that does HEVC at any size but H.264 only up to 1080p.
+    const decoder = (codec: string, width: number) =>
+      codec === 'hevc' || width <= 1920;
+    const fourK = {...DEFAULT_SETTINGS, resolution: '4k' as const};
+    expect(streamMode(fourK, decoder)).toMatchObject({
+      width: 3840,
+      allowHevc: true,
+      requireHevc: true,
+    });
+    // With H.264 only, 4K falls back to 1080p.
+    expect(streamMode({...fourK, videoFormat: 'h264'}, decoder)).toMatchObject({
+      width: 1920,
+      allowHevc: false,
+      requireHevc: false,
+    });
+  });
+
+  it('reads the stored video format', () => {
+    expect(
+      parseSettings(JSON.stringify({videoFormat: 'h264'})).videoFormat,
+    ).toBe('h264');
+    expect(
+      parseSettings(JSON.stringify({videoFormat: 'av1'})).videoFormat,
+    ).toBe('auto');
+  });
+
   it('uses a chosen bitrate over the automatic one', () => {
-    expect(streamMode({...DEFAULT_SETTINGS, bitrateMbps: 15}, () => true).bitrateKbps).toBe(15000);
+    expect(
+      streamMode({...DEFAULT_SETTINGS, bitrateMbps: 15}, () => true)
+        .bitrateKbps,
+    ).toBe(15000);
   });
 });

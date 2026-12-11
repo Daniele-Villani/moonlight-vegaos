@@ -10,7 +10,7 @@
 
 namespace moonlight::media {
 
-// Decodes H.264 with Vega's hardware decoder (MediaTransform) and shows each
+// Decodes H.264 or HEVC with Vega's hardware decoder (MediaTransform) and shows each
 // picture as soon as it is decoded on the app's video surface
 // (IMediaSurface). Unlike the W3C media player there is no playback buffer,
 // so frames are on screen within a frame or two of arriving, and no
@@ -27,7 +27,7 @@ class DirectVideoRenderer {
 
   // Creates the decoder and binds its output to the given window (the
   // KeplerVideoSurfaceView's handle). Throws on failure.
-  void start(std::int64_t windowHandle, int width, int height, int fps);
+  void start(std::int64_t windowHandle, bool hevc, int width, int height, int fps);
 
   // Queues one Annex B access unit. Returns false if the decoder had no
   // free input buffer, in which case the caller should request a keyframe.

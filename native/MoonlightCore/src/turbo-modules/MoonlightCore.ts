@@ -62,6 +62,10 @@ export interface MoonlightCore extends KeplerTurboModule {
     fps: number,
     bitrateKbps: number,
     playAudioOnHost: boolean,
+    /** Offer HEVC too: the PC uses it if it can. */
+    allowHevc: boolean,
+    /** This device can't play H.264 at this size: fail clearly if the PC has no HEVC. */
+    requireHevc: boolean,
   ): Promise<void>;
   stopStream(quitApp: boolean): Promise<void>;
   sendGamepad(
