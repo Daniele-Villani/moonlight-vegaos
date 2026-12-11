@@ -1,4 +1,10 @@
-import {parseAddress, parseHosts, removeHost, upsertHost} from '../src/state/hosts';
+import {
+  parseAddress,
+  parseHosts,
+  removeHost,
+  upsertHost,
+  usableMac,
+} from '../src/state/hosts';
 
 const pc = {address: '192.168.1.50', port: 47989, name: 'PC', uuid: 'abc'};
 
@@ -28,5 +34,20 @@ describe('saved hosts', () => {
     expect(parseAddress('')).toBeNull();
     expect(parseAddress('192.168.1.20:99999')).toBeNull();
     expect(parseAddress('two words')).toBeNull();
+  });
+
+  it('keeps a saved MAC address and drops a malformed one', () => {
+    const withMac = {...pc, mac: 'AA:BB:CC:DD:EE:FF'};
+    expect(parseHosts(JSON.stringify([withMac]))).toEqual([withMac]);
+    expect(parseHosts(JSON.stringify([{...pc, mac: 5}]))).toEqual([]);
+  });
+
+  it('only wakes PCs with a real MAC address', () => {
+    expect(usableMac('aa:bb:cc:dd:ee:ff')).toBe('aa:bb:cc:dd:ee:ff');
+    expect(usableMac('AA-BB-CC-DD-EE-FF')).toBe('AA-BB-CC-DD-EE-FF');
+    expect(usableMac('00:00:00:00:00:00')).toBeUndefined();
+    expect(usableMac('aa:bb:cc')).toBeUndefined();
+    expect(usableMac('')).toBeUndefined();
+    expect(usableMac(undefined)).toBeUndefined();
   });
 });

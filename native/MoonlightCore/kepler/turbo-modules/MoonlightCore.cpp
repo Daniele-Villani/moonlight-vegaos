@@ -7,6 +7,7 @@
 #include "core/HostApi.h"
 #include "core/Pairing.h"
 #include "core/StreamSession.h"
+#include "core/WakeOnLan.h"
 
 #include <Limelight.h>
 
@@ -126,6 +127,7 @@ void MoonlightCore::aggregateMethods(
     tm::MethodAggregator<tm::KeplerTurboModule>& methods) const noexcept {
   methods.addMethod("discoverHosts", &MoonlightCore::discoverHosts);
   methods.addMethod("getServerInfo", &MoonlightCore::getServerInfo);
+  methods.addMethod("wakeHost", &MoonlightCore::wakeHost);
   methods.addMethod("makePin", &MoonlightCore::makePin);
   methods.addMethod("pair", &MoonlightCore::pair);
   methods.addMethod("unpair", &MoonlightCore::unpair);
@@ -157,6 +159,14 @@ tm::Promise MoonlightCore::getServerInfo(std::string address, double port) {
     HostApi api(address, toPort(port));
     promise.resolve(hostObject(api.serverInfo()));
   });
+}
+
+bool MoonlightCore::wakeHost(std::string mac, tm::JSArray addresses) {
+  std::vector<std::string> list;
+  for (const auto& address : addresses) {
+    if (const auto* text = std::get_if<std::string>(&address)) list.push_back(*text);
+  }
+  return moonlight::wakeHost(mac, list);
 }
 
 std::string MoonlightCore::makePin() { return moonlight::makePin(); }

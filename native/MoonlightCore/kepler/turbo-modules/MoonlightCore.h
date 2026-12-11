@@ -24,6 +24,8 @@ class MoonlightCore : public tm::KeplerTurboModule {
 
   tm::Promise discoverHosts(double timeoutMs);
   tm::Promise getServerInfo(std::string address, double port);
+  // Sends Wake-on-LAN packets; false if the MAC address is unusable.
+  bool wakeHost(std::string mac, tm::JSArray addresses);
   std::string makePin();
   tm::Promise pair(std::string address, double port, std::string pin);
   tm::Promise unpair(std::string address, double port);

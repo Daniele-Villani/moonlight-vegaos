@@ -22,10 +22,10 @@ import {Screen} from '../components/Screen';
 import {PairDialog} from './PairDialog';
 import {core, errorText, type HostInfo} from '../state/core';
 import {useAppState} from '../state/AppState';
-import {parseAddress, type SavedHost} from '../state/hosts';
+import {parseAddress, usableMac, type SavedHost} from '../state/hosts';
 import {colors, radius, space, type, s} from '../theme';
 
-type Status = 'checking' | 'online' | 'offline';
+type Status = 'checking' | 'online' | 'offline' | 'waking';
 
 interface Entry {
   host: SavedHost;
@@ -33,12 +33,28 @@ interface Entry {
   info?: HostInfo;
 }
 
-const toSaved = (info: HostInfo): SavedHost => ({
-  address: info.address,
-  port: info.port,
-  name: info.name,
-  uuid: info.uuid,
-});
+// Keeps a MAC address learned earlier: the PC only tells it to paired
+// devices.
+const toSaved = (info: HostInfo, previous?: SavedHost): SavedHost => {
+  const mac = usableMac(info.mac) ?? previous?.mac;
+  return {
+    address: info.address,
+    port: info.port,
+    name: info.name,
+    uuid: info.uuid,
+    ...(mac ? {mac} : {}),
+  };
+};
+
+const keyOf = (host: SavedHost) => host.uuid || `${host.address}:${host.port}`;
+
+// How long to wait for a PC to wake up, and how often to look for it.
+const WAKE_TIMEOUT_MS = 120000;
+const WAKE_CHECK_MS = 3000;
+const WAKE_RESEND_MS = 15000;
+
+const delay = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 interface Props {
   onOpenHost: (host: SavedHost) => void;
@@ -56,6 +72,8 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
   const [firstCardRef, , focusFirstCard] = useFocusTarget();
   const toContent: FocusLinks = {down: focusFirstCard};
   const mounted = useRef(true);
+  // PCs being woken up: their cards stay "Waking up" while they're checked.
+  const waking = useRef(new Set<string>());
   useEffect(
     () => () => {
       mounted.current = false;
@@ -81,23 +99,62 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
   // Looks up one PC and updates its card; returns what it found.
   const check = useCallback(
     async (host: SavedHost): Promise<HostInfo | null> => {
-      const key = host.uuid || `${host.address}:${host.port}`;
-      record(key, {host, status: 'checking'});
+      const key = keyOf(host);
+      const asleep = waking.current.has(key);
+      record(key, {host, status: asleep ? 'waking' : 'checking'});
       try {
         const info = await core.getServerInfo(host.address, host.port);
-        record(
-          info.uuid || key,
-          {host: toSaved(info), status: 'online', info},
-          key,
-        );
+        const saved = toSaved(info, host);
+        record(info.uuid || key, {host: saved, status: 'online', info}, key);
+        // Remember a saved PC's MAC address, to wake it up later.
+        if (host.uuid && info.paired && saved.mac && saved.mac !== host.mac) {
+          saveHost(saved);
+        }
         return info;
       } catch {
-        record(key, {host, status: 'offline'});
+        record(key, {host, status: asleep ? 'waking' : 'offline'});
         return null;
       }
     },
-    [record],
+    [record, saveHost],
   );
+
+  // Sends Wake-on-LAN packets and waits for the PC to answer.
+  const wake = async (host: SavedHost, mac: string) => {
+    const key = keyOf(host);
+    const send = () => core.wakeHost(mac, [host.address]);
+    if (!send()) {
+      setMessage(`Couldn't send a wake-up signal to ${host.name}.`);
+      return;
+    }
+    waking.current.add(key);
+    record(key, {host, status: 'waking'});
+    setMessage(
+      `Waking up ${host.name}. It can take a minute for the PC and Sunshine to start.`,
+    );
+    const start = Date.now();
+    let lastSend = start;
+    while (mounted.current && Date.now() - start < WAKE_TIMEOUT_MS) {
+      await delay(WAKE_CHECK_MS);
+      // Repeated now and then, in case a packet was lost.
+      if (Date.now() - lastSend >= WAKE_RESEND_MS) {
+        send();
+        lastSend = Date.now();
+      }
+      if (await check(host)) {
+        waking.current.delete(key);
+        if (mounted.current) setMessage(`${host.name} is awake.`);
+        return;
+      }
+    }
+    waking.current.delete(key);
+    record(key, {host, status: 'offline'});
+    if (mounted.current) {
+      setMessage(
+        `${host.name} didn't wake up. Check that Wake-on-LAN is turned on in the PC's BIOS and network card settings, and that the PC is connected by cable.`,
+      );
+    }
+  };
 
   const refresh = useCallback(async () => {
     setSearching(true);
@@ -127,8 +184,13 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
   }, [hostKey]);
 
   const select = (entry: Entry) => {
-    if (entry.status === 'checking') return;
+    if (entry.status === 'checking' || entry.status === 'waking') return;
     if (entry.status === 'offline' || !entry.info) {
+      const mac = usableMac(entry.host.mac);
+      if (mac) {
+        wake(entry.host, mac);
+        return;
+      }
       setMessage(
         `${entry.host.name} isn't answering. Check that the PC is on and Sunshine is running.`,
       );
@@ -138,8 +200,9 @@ export const HostsScreen = ({onOpenHost, onOpenSettings}: Props) => {
       setPairing(entry.info);
       return;
     }
-    saveHost(toSaved(entry.info));
-    onOpenHost(toSaved(entry.info));
+    const saved = toSaved(entry.info, entry.host);
+    saveHost(saved);
+    onOpenHost(saved);
   };
 
   const list = Object.values(entries).sort((a, b) =>
@@ -249,8 +312,12 @@ const CARDS_PER_ROW = itemsPerRow(
 const statusText = (entry: Entry): {label: string; color: string} => {
   if (entry.status === 'checking')
     return {label: 'Checking…', color: colors.textMuted};
+  if (entry.status === 'waking')
+    return {label: 'Waking up…', color: colors.warning};
   if (entry.status === 'offline')
-    return {label: 'Offline', color: colors.danger};
+    return usableMac(entry.host.mac)
+      ? {label: 'Offline · select to wake', color: colors.danger}
+      : {label: 'Offline', color: colors.danger};
   if (!entry.info?.paired) return {label: 'Not paired', color: colors.warning};
   if (entry.info.currentAppId)
     return {label: 'Game running', color: colors.accent};

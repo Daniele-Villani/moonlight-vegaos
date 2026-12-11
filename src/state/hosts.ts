@@ -4,6 +4,8 @@ export interface SavedHost {
   port: number;
   name: string;
   uuid: string;
+  /** The PC's network card, for Wake-on-LAN; missing if not known yet. */
+  mac?: string;
 }
 
 export const DEFAULT_PORT = 47989;
@@ -19,7 +21,8 @@ export const parseHosts = (json: string | null): SavedHost[] => {
         typeof h.address === 'string' &&
         typeof h.port === 'number' &&
         typeof h.name === 'string' &&
-        typeof h.uuid === 'string',
+        typeof h.uuid === 'string' &&
+        (h.mac === undefined || typeof h.mac === 'string'),
     );
   } catch {
     return [];
@@ -44,6 +47,17 @@ export const upsertHost = (
   next[index] = host;
   return next;
 };
+
+/**
+ * The MAC address if it can wake the PC: Sunshine reports all zeros to
+ * devices that aren't paired.
+ */
+export const usableMac = (mac: string | undefined): string | undefined =>
+  mac &&
+  /^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$/i.test(mac) &&
+  !/^0{2}([:-]0{2}){5}$/.test(mac)
+    ? mac
+    : undefined;
 
 export const removeHost = (hosts: SavedHost[], uuid: string): SavedHost[] =>
   hosts.filter((h) => h.uuid !== uuid);

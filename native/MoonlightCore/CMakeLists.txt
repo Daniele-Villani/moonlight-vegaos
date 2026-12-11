@@ -97,6 +97,7 @@ set(SOURCES
   kepler/core/Pairing.cpp
   kepler/core/HostApi.cpp
   kepler/core/Discovery.cpp
+  kepler/core/WakeOnLan.cpp
   kepler/core/Xml.cpp
   kepler/core/StreamSession.cpp
   kepler/core/DecoderCapabilities.cpp

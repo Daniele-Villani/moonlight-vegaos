@@ -36,6 +36,11 @@ export type StreamListener = (
 export interface MoonlightCore extends KeplerTurboModule {
   discoverHosts(timeoutMs: number): Promise<string[]>;
   getServerInfo(address: string, port: number): Promise<NativeHostInfo>;
+  /**
+   * Sends Wake-on-LAN packets for the PC with this MAC address, also to its
+   * last known IPv4 addresses. False if the MAC address is unusable.
+   */
+  wakeHost(mac: string, addresses: string[]): boolean;
   makePin(): string;
   pair(address: string, port: number, pin: string): Promise<void>;
   unpair(address: string, port: number): Promise<void>;
