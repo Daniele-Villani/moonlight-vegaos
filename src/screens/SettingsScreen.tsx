@@ -166,7 +166,8 @@ export const SettingsScreen = ({onBack}: Props) => {
           </Text>
           <Text style={styles.aboutMuted}>
             To end a stream: press Back on the remote, or hold LB + RB + Menu
-            (L1 + R1 + Options) on a controller.
+            (L1 + R1 + Options) on a controller. A tip says so at the start of
+            every stream.
           </Text>
         </Section>
       </ScrollView>

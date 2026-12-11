@@ -33,6 +33,8 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
   const [started, setStarted] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const [poorConnection, setPoorConnection] = useState(false);
+  const [showExitTip, setShowExitTip] = useState(false);
+  const hideExitTip = useCallback(() => setShowExitTip(false), []);
   const leaving = useRef(false);
   const showStats = useRef(settings.showStats);
   const startedStream = useRef(false);
@@ -59,6 +61,7 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
           break;
         case 'started':
           setStarted(true);
+          setShowExitTip(true);
           break;
         case 'stats':
           if (showStats.current) setStats(values);
@@ -140,11 +143,30 @@ export const StreamScreen = ({host, app, onExit}: Props) => {
       {started && settings.showStats && stats ? (
         <StatsOverlay stats={stats} />
       ) : null}
+      {started && showExitTip ? <ExitTip onDone={hideExitTip} /> : null}
       {started && poorConnection ? (
         <View style={styles.poor}>
           <Text style={styles.poorText}>Poor connection</Text>
         </View>
       ) : null}
+    </View>
+  );
+};
+
+// How long the tip on ending a stream stays up after the picture appears.
+const EXIT_TIP_MS = 6000;
+
+const ExitTip = ({onDone}: {onDone: () => void}) => {
+  useEffect(() => {
+    const timer = setTimeout(onDone, EXIT_TIP_MS);
+    return () => clearTimeout(timer);
+  }, [onDone]);
+  return (
+    <View style={styles.exitTip} pointerEvents="none">
+      <Text style={styles.exitTipText}>
+        To end the stream, press Back on the remote or hold LB + RB + Menu on
+        the controller
+      </Text>
     </View>
   );
 };
@@ -216,5 +238,16 @@ const styles = StyleSheet.create({
     borderRadius: radius.s,
     backgroundColor: 'rgba(120, 40, 20, 0.85)',
   },
+  exitTip: {
+    position: 'absolute',
+    bottom: space.xl,
+    alignSelf: 'center',
+    maxWidth: '80%',
+    paddingHorizontal: space.l,
+    paddingVertical: space.m,
+    borderRadius: radius.m,
+    backgroundColor: colors.overlay,
+  },
+  exitTipText: {...type.body, textAlign: 'center'},
   poorText: {fontSize: s(20), fontWeight: '700', color: colors.warning},
 });
