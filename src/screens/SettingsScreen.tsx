@@ -229,7 +229,7 @@ export const SettingsScreen = ({onBack}: Props) => {
         </Section>
 
         <Section title="About">
-          <Text style={styles.about}>Moonlight VegaOS 0.3.0</Text>
+          <Text style={styles.about}>Moonlight VegaOS 0.4.0</Text>
           <Text style={styles.aboutMuted}>
             Free software under the GNU GPL version 3. Built on
             moonlight-common-c, Mbed TLS and Opus.
