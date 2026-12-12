@@ -2,7 +2,7 @@ schema-version = 1
 
 [package]
 title = "Moonlight VegaOS"
-version = "0.4.0"
+version = "0.4.1"
 build-number = 1
 id = "io.github.danielevillani.moonlightvegaos"
 
