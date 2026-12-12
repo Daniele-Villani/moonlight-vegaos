@@ -225,6 +225,9 @@ std::string requestText(const std::string& host, int port, const std::string& pa
 HttpResponse tlsGet(Socket& socket,
                     const std::string& request,
                     const TlsCredentials& tls) {
+  // Every HTTPS request goes to a paired host, so its certificate must be
+  // pinned; checked before the handshake sends anything.
+  if (tls.pinnedServerCertPem.empty()) throw std::runtime_error("not paired with this host");
   mbedtls_ssl_config config;
   mbedtls_ssl_context ssl;
   mbedtls_ssl_config_init(&config);
@@ -262,7 +265,7 @@ HttpResponse tlsGet(Socket& socket,
     }
   }
 
-  if (!tls.pinnedServerCertPem.empty()) {
+  {
     const mbedtls_x509_crt* presented = mbedtls_ssl_get_peer_cert(&ssl);
     mbedtls_x509_crt pinned;
     mbedtls_x509_crt_init(&pinned);

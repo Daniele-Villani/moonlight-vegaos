@@ -125,7 +125,10 @@ std::vector<HostApp> HostApi::apps(const HostInfo& host) {
 std::vector<std::uint8_t> HostApi::boxArt(const HostInfo& host, int appId) {
   TlsCredentials tls;
   tls.identity = &Identity::get();
-  tls.pinnedServerCertPem = loadServerCertificate(host.uuid);
+  tls.pinnedServerCertPem = host.uuid.empty() ? std::string() : loadServerCertificate(host.uuid);
+  // Without a pinned certificate the host can't be verified: ask only paired
+  // hosts.
+  if (tls.pinnedServerCertPem.empty()) return {};
   const auto response = httpGet(
       address_, host.httpsPort,
       "/appasset?" + clientQuery() + "&appid=" + std::to_string(appId) +
