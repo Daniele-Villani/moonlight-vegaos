@@ -13,7 +13,7 @@
     "prebuild:debug": "npm --prefix native/MoonlightCore run build:debug",
     "prebuild:release": "npm --prefix native/MoonlightCore run build:release",
     "lint:fix": "eslint src test package.json --ext .ts,.tsx --fix",
-    "build:release": "react-native build-vega --build-type Release",
+    "build:release": "react-native build-vega --build-type Release --hermes-flags -O,-w,-g0",
     "build:debug": "react-native build-vega --build-type Debug",
     "build:app": "npm-run-all build:release",
     "build": "npm-run-all build:release",
