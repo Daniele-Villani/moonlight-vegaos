@@ -12,6 +12,11 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 set(THIRD_PARTY ${CMAKE_CURRENT_SOURCE_DIR}/../../third_party)
 
+# Source paths compiled into the library (in assert and error messages) are
+# written relative to the repository.
+get_filename_component(REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../.. REALPATH)
+add_compile_options(-ffile-prefix-map=${REPO_ROOT}/=)
+
 # Mbed TLS: TLS for the host's HTTPS API and the crypto for pairing.
 set(ENABLE_PROGRAMS OFF CACHE BOOL "" FORCE)
 set(ENABLE_TESTING OFF CACHE BOOL "" FORCE)
