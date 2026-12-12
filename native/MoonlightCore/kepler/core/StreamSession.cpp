@@ -198,7 +198,7 @@ void StreamSession::start() {
     connection.connectionStarted = connectionStarted;
     connection.connectionTerminated = connectionTerminated;
     connection.connectionStatusUpdate = connectionStatus;
-    connection.logMessage = logMessage;
+    LiSetLoggingCallback(logMessage);
 
     DECODER_RENDERER_CALLBACKS video;
     LiInitializeVideoCallbacks(&video);
@@ -253,7 +253,8 @@ void StreamSession::sendGamepad(int controller, int activeMask, int buttons,
                                 std::int16_t leftX, std::int16_t leftY, std::int16_t rightX,
                                 std::int16_t rightY) {
   if (!connected_) return;
-  LiSendMultiControllerEvent(static_cast<short>(controller), static_cast<short>(activeMask),
+  LiSendMultiControllerEvent(static_cast<std::uint8_t>(controller),
+                             static_cast<std::uint16_t>(activeMask),
                              buttons, leftTrigger, rightTrigger, leftX, leftY, rightX,
                              rightY);
 }
