@@ -197,10 +197,11 @@ HttpResponse parseResponse(const std::vector<std::uint8_t>& raw) {
       const std::string sizeLine(body.begin() + static_cast<std::ptrdiff_t>(at), lineEnd);
       const auto chunkSize = std::strtoul(sizeLine.c_str(), nullptr, 16);
       at = static_cast<std::size_t>(lineEnd - body.begin()) + 2;
-      if (chunkSize == 0 || at + chunkSize > body.size()) break;
+      // Compared without adding, which could overflow on 32-bit devices.
+      if (chunkSize == 0 || at > body.size() || chunkSize > body.size() - at) break;
       joined.insert(joined.end(), body.begin() + static_cast<std::ptrdiff_t>(at),
                     body.begin() + static_cast<std::ptrdiff_t>(at + chunkSize));
-      at += chunkSize + 2;
+      at += chunkSize + 2;  // Can't overflow: chunkSize fits in the body.
     }
     body = std::move(joined);
   } else {
